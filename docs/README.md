@@ -10,7 +10,7 @@
 | [`GDD.md`](GDD.md) | Visione, pilastri, loop, 27 sistemi (descrizione · comportamento · interazioni · priorità · criteri di accettazione), bilanciamento, accessibilità, contenuti |
 | [`NARRATIVE_DESIGN.md`](NARRATIVE_DESIGN.md) | Struttura del mistero **senza verità definita**, atti e beat, rivelazioni, documenti, creature, body horror, horror psicologico, ritmo, finale e post-game |
 | [`TECHNICAL_DESIGN.md`](TECHNICAL_DESIGN.md) | Architettura Godot 4/GDScript: scene, generazione deterministica (World Plan + chunk), persistenza a delta, scavo, luce, IA, eventi, mappa, input, salvataggi, Android; modello operativo e ambiente di verifica (§23) |
-| [`ART_DIRECTION.md`](ART_DIRECTION.md) | Linguaggio visivo, palette semantica, risoluzione derivata, asset modulari, luce, animazioni, creature, HUD, pipeline «pixel art come codice» (subordinata a Q-21) |
+| [`ART_DIRECTION.md`](ART_DIRECTION.md) | Linguaggio visivo, palette semantica, risoluzione derivata, asset modulari, luce, animazioni, creature, HUD, pipeline «pixel art come codice» (Q-21 approvata: tre categorie di asset, qualità valutata in scena) |
 | [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md) | Modello operativo e stime in sessioni (I-06), Fase 0 e spike M0 con criteri misurabili, prototipi, **vertical slice**, MVP, milestone, gate G0–G9, rischi, Piano B |
 
 Configurazione di lavoro (alla radice): `CLAUDE.md`, `.claude/agents/` (implementation, qa-reviewer, documentation-auditor), `.claude/rules/`, `.claude/settings.json`. Controlli automatici: `python3 tools/check_docs.py`.
@@ -24,9 +24,9 @@ Una decisione vive **solo** nel registro; gli altri documenti citano l'ID. In ca
 
 | Voce | Esito |
 |---|---|
-| Proposte P-01…P-43 | 43 con stato: Approvato 14 · Approvato con modifiche 24 · Richiede decisione del proprietario 2 (P-26, P-40) · Rinviato a verifica tecnica 3 (P-02, P-08, P-09) · Respinto 0 in blocco (respinti singoli elementi, vedi registro §2) |
-| Approvazioni | Prese dal responsabile tecnico nell'ambito della delega [C-36]; ratifica del proprietario richiesta per P-26, P-33, P-37 e P-40, consigliata per P-13, P-17, P-27 |
-| Domande Q-01…Q-23 | Chiuse 9 (Q-01, Q-11, Q-12, Q-15…Q-20); parzialmente chiuse Q-09, Q-10; assorbita Q-04 in N-02; baseline adottata o proposta Q-05, Q-06, Q-07, Q-13; aperte non bloccanti Q-02, Q-03, Q-08; rinviata Q-14; **nuove Q-21, Q-22, Q-23** |
+| Proposte P-01…P-43 | 43 con stato: Approvato 14 · Approvato con modifiche 25 · Richiede decisione del proprietario 1 (P-26) · Rinviato a verifica tecnica 3 (P-02, P-08, P-09) · Respinto 0 in blocco (respinti singoli elementi, vedi registro §2) |
+| Approvazioni | Prese dal responsabile tecnico nell'ambito della delega [C-36]; ratifica del proprietario richiesta per P-26, P-33 e P-37, consigliata per P-13, P-17, P-27 |
+| Domande Q-01…Q-23 | Chiuse/approvate 10 (Q-01, Q-11, Q-12, Q-15…Q-21); parzialmente chiuse Q-09, Q-10; assorbita Q-04 in N-02; baseline adottata o proposta Q-05, Q-06, Q-07, Q-13; **decisione provvisoria Q-22** (minimo 3 GB RAM, fascia media, test su hardware fisico reale, dispositivo non identificato); aperte non bloccanti Q-02, Q-03, Q-08; rinviata Q-14; Q-23 aperta e rinviata |
 | Contraddizioni CX-01…CX-28 | Tutte rivalutate; attive o con riserva: CX-07, 18, 19, 20, 24, 25, 27; le altre nell'archivio storico (registro §9) |
 | Slot narrativi N-01…N-15 | **Tutti non definiti.** Gli esempi nei documenti sono pattern non canonici |
 | Verifiche tecniche | **Nessuna eseguita.** Godot e adb risultano assenti nel container (osservazione preliminare, T-16); misure su dispositivo dipendono dal proprietario (T-17, D-09) |
@@ -34,8 +34,8 @@ Una decisione vive **solo** nel registro; gli altri documenti citano l'ID. In ca
 
 ## Decisioni del proprietario ancora aperte (non bloccanti il lavoro documentale)
 
-1. **Q-21** — il codice-che-genera-pixel-art dell'operatore AI conta come «asset originale» (C-28)? Necessaria **prima di M1**.
-2. **Q-22 / Q-23** — dispositivo fisico e cadenza di test; titolarità di account Play, keystore e operazioni remote.
+1. **Q-21 è approvata** (tre categorie: originali artistici, originali procedurali, placeholder; qualità valutata in scena). Resta da approvare il kit di riferimento (D-05).
+2. **Q-22** — identificare e confermare esplicitamente il dispositivo fisico primario (requisito provvisorio: 3 GB RAM, fascia media) e la cadenza di test. **Q-23** (account Play, keystore, distribuzione, visibilità del repository, Writer's Bible) resta aperta e rinviata.
 3. **Q-02, Q-03, Q-08** e gli slot **N-01…N-15** ai rispettivi gate narrativi; conferme commerciali Q-05, Q-07.
 4. **Approvazione per avviare M0** (creazione del progetto Godot) e per ogni push o PR [C-38].
 
@@ -45,6 +45,6 @@ R-01 volume dei contenuti · R-04/R-05 prestazioni Android di luce e generazione
 
 ## Prossimo passo consigliato
 
-1. Il proprietario risponde a **Q-21** e **Q-22** e approva (o modifica) la baseline v0.2.
+1. Il proprietario conferma il dispositivo di **Q-22** e approva (o modifica) la baseline v0.2.
 2. Avvio di **Fase 0 / M0**: installare l'ambiente di verifica (T-16), scrivere i report degli spike S0–S10 in `docs/spikes/` solo dopo esecuzione reale.
 3. **Writer's Bible v0** (gate G-N1) in parallelo; vertical slice solo dopo il Gate G0.

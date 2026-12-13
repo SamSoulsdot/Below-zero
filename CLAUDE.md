@@ -19,7 +19,7 @@ Avventura narrativa horror-mystery per Android (portrait, single-player, offline
 - Tre parametri di sopravvivenza (Salute, Energia, Capienza zaino). Niente fame/sete/stamina/ossigeno.
 - Generazione procedurale **deterministica** con controllo narrativo (World Plan); difficoltà solo a runtime.
 - **Protezione narrativa (priorità assoluta)**: gli slot **N-01…N-15 sono NON DEFINITI**. Non assegnare risposte su anomalia, segnale, evento iniziale, destino della spedizione, origine delle strutture, rapporto biologia/anomalia, percezioni del protagonista, finale. Gli esempi nei documenti sono pattern non canonici. Ogni contenuto narrativo supera il test di compatibilità (`NARRATIVE_DESIGN.md` §2.3). Non imporre una scoperta significativa a ogni spedizione.
-- Nessun asset prodotto da modelli di immagine; vedi Q-21 prima di produrre arte in serie.
+- Nessun asset prodotto da modelli di immagine (C-28). Q-21 (approvata) distingue: asset artistici originali, asset originali generati proceduralmente da codice del progetto, placeholder (mai arte definitiva). Il codice non garantisce qualità: si valuta in scena.
 
 ## Orchestrazione dei modelli
 

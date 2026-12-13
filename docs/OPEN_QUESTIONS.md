@@ -26,14 +26,14 @@
 
 | Voce | Cosa serve | Quando serve |
 |---|---|---|
-| **Q-21** | Le sprite/asset scritti come codice dall'operatore AI sono «asset originali» ai sensi di C-28? (impatta tutta la pipeline artistica) | **Prima di M1** |
-| **Q-22 / D-09** | Dispositivo Android fisico e disponibilità a eseguire build di test e restituire i log | Prima di M0 (spike su device) |
-| **Q-23 / D-10** | Titolarità di account Google Play, keystore e operazioni remote (push, PR) | Prima del primo push / della beta |
+| **Q-21** | **Approvata (2026-12-13)**: tre categorie di asset (originali artistici, originali procedurali, placeholder); qualità finale valutata nel contesto del gioco. Resta da approvare il kit di riferimento in scena (D-05) | Prima di produrre arte in serie |
+| **Q-22 / D-09** | **Decisione provvisoria registrata**: minimo di riferimento 3 GB di RAM, target principale fascia media, test obbligatori su hardware fisico reale. **Il dispositivo fisico primario non è identificato** e la scelta va confermata esplicitamente; serve anche la disponibilità a eseguire build di test e restituire i log | Prima di M0 (spike su device) |
+| **Q-23 / D-10** | **Aperta, rinviata**: account Google Play, keystore e firma, modalità di distribuzione, visibilità del repository, custodia e gestione della Writer's Bible; regole per push/PR (C-38 resta valida) | Quando la fase di sviluppo lo renderà necessario |
 | **Q-02, Q-03** | Nome/identità del protagonista; nomi di miniera e spedizione (oggi solo segnaposto) | Gate G-N1 |
 | **Q-05, Q-07** | Conferma commerciale: lingue di lancio, modello premium | Prima della beta |
 | **Q-06** | Direzione musicale (pipeline procedurale vs commissione esterna) | Prima di M3 |
 | **Q-08, Q-09, Q-10** | Controparte del commercio; mutazioni narrative del protagonista; varianti dell'epilogo | G-N2 / G-N5 / G-N5 |
-| **P-26, P-33, P-37, P-40** | Ratifica richiesta (P-26 vincolo «nessun NPC fino a G-N3»; P-33/P-37 struttura di post-game e finale; P-40 dipende da Q-21); consigliata per P-13, P-17, P-27 | Prima di G-N3 (P-40: prima di M1) |
+| **P-26, P-33, P-37** | Ratifica richiesta (P-26 vincolo «nessun NPC fino a G-N3»; P-33/P-37 struttura di post-game e finale); consigliata per P-13, P-17, P-27 | Prima di G-N3 |
 | **N-01…N-15** | Tutti gli slot narrativi | Ai gate G-N2…G-N5 |
 
 **Verifiche tecniche da eseguire**: T-01…T-17 (§6) — **nessuna eseguita**.
@@ -91,7 +91,7 @@ Provengono dal concept originale; **non vanno rinegoziate** senza decisione espl
 ## 2. Proposte progettuali [P] — esito della revisione
 
 Revisione individuale di P-01…P-43, aggiornamento **2026-12-13**. Colonne: stato · decisione (con modifiche) · motivazione · impatto e dipendenze · verifica richiesta · ratifica del proprietario.
-**Esito**: Approvato 14 · Approvato con modifiche 24 · Rinviato a verifica tecnica 3 · Richiede decisione del proprietario 2 (P-26, P-40: si lavora sulla baseline provvisoria, la ratifica è richiesta) · Respinto 0 *in blocco*. Sono stati però **respinti singoli elementi**: (a) la larghezza logica fissa di 270 px (P-01), (b) il «respiro automatico» di risalita con Energia 0 (P-21, già in GDD §5.7), (c) l'uso di Aseprite/GUI come strumento di riferimento per l'operatore AI (P-40), (d) l'uso di immagini AI anche come moodboard versionata (Q-15).
+**Esito**: Approvato 14 · Approvato con modifiche 25 · Rinviato a verifica tecnica 3 · Richiede decisione del proprietario 1 (P-26: si lavora sulla baseline provvisoria, la ratifica è richiesta) · Respinto 0 *in blocco*. Sono stati però **respinti singoli elementi**: (a) la larghezza logica fissa di 270 px (P-01), (b) il «respiro automatico» di risalita con Energia 0 (P-21, già in GDD §5.7), (c) l'uso di Aseprite/GUI come strumento di riferimento per l'operatore AI (P-40), (d) l'uso di immagini AI anche come moodboard versionata (Q-15).
 
 | ID | Stato | Decisione | Motivazione | Impatto / dipendenze | Verifica | Ratifica |
 |---|---|---|---|---|---|---|
@@ -134,7 +134,7 @@ Revisione individuale di P-01…P-43, aggiornamento **2026-12-13**. Colonne: sta
 | **P-37** | Approvato con modifiche | Atti = regioni **solo per la produzione**; la narrazione sovrappone indizi tra atti; struttura del finale giocato (soglia avvisata → discesa → climax non combattivo → epilogo). Nessun contenuto assegnato | Il finale è una scelta creativa fondamentale | NARR §3, §11 | — | **Richiesta** (include i vincoli strutturali di NARR: DQ-6, B1.3 «successo ambiguo», N-11) |
 | **P-38** | Approvato con modifiche | I budget di contenuto sono **provvisori** (B-14); ricalibrazione obbligatoria a G3 sul costo reale | Con operatore singolo il volume è il rischio principale (R-01) | GDD §10; ROADMAP §2 e §14 | Misure su M3 | No |
 | **P-39** | Approvato con modifiche | Semantica del colore, viola-bianco riservato, calibrazione luminosità: approvati. Esadecimali **provvisori** | Leggibilità e daltonismo | ART §3, §11 | S9, T-06 | No |
-| **P-40** | Richiede decisione del proprietario *(baseline provvisoria applicata)* | Pipeline per operatore AI: **sorgenti testuali/script (pixel-map + palette indicizzata) → PNG/atlas → Godot**; Aseprite solo se il proprietario fornisce/approva asset sorgente. Test: GdUnit4 o GUT scelto in M0 con CI headless. Git LFS solo se servono binari grandi | L'operatore non usa GUI di disegno; verificabile e versionabile | ART §12; TECH §20; **dipende da Q-21** | Prova su kit di riferimento (S9) | **Richiesta (Q-21)** |
+| **P-40** | Approvato con modifiche | Pipeline per operatore AI: **sorgenti testuali/script (pixel-map + palette indicizzata) → PNG/atlas → Godot**; Aseprite solo se il proprietario fornisce/approva asset sorgente. Gli asset prodotti così rientrano nella categoria «originali generati proceduralmente» di Q-21 e **non sono arte finale per il solo fatto di essere generati**: la qualità si valuta in scena (kit di riferimento S9; protagonista, creature, ambienti, animazioni, illuminazione). I placeholder restano marcati come tali. Test: GdUnit4 o GUT scelto in M0 con CI headless. Git LFS solo se servono binari grandi | L'operatore non usa GUI di disegno; verificabile e versionabile. Condizione sciolta il 2026-12-13: **Q-21 approvata dal proprietario** | ART §12; TECH §20; Q-21 | Prova su kit di riferimento (S9) e valutazione in scena | Q-21 approvata (dipendenza risolta) |
 | **P-41** | Approvato | Contratto di leggibilità delle creature (silhouette, firma sonora, telegraph ≥0,5 s) e nessuno scontro obbligatorio; set piece sempre con via di evasione | Pilastro 5; C-19 | GDD §5.11; NARR §6.3 | Validatore: annotazione «evasione» | No |
 | **P-42** | Approvato con modifiche | Piste: indizi testuali con area sfumata, **≤8 attive**, nessun waypoint, compaiono solo dopo documenti letti; non sono un registro missioni | Orientamento senza navigatore | GDD §5.15; TECH §11.5 | Test di orientamento | No |
 | **P-43** | Approvato | `GameClock` unico fermo in base/menu/mappa/inventario/laboratorio | Applica C-31 | GDD §5.21; TECH §4.5 | Test automatico | No |
@@ -266,7 +266,7 @@ Stato di tutti: **Aperto** (nessun rischio tecnico è dichiarato risolto).
 | **R-17** | Perdita di orientamento senza navigatore | Media | Alto | Landmark; Piste; marcatori |
 | **R-18** | Non-determinismo cross-device/versione | Bassa-Media | Alto | RNG intero; `gen_version`; golden |
 | **R-19** | *(nuovo)* Collo di bottiglia: misure su device e approvazioni dipendono dal proprietario | Alta | Medio | Protocollo T-17; lavoro headless in parallelo; batch di richieste |
-| **R-20** | *(nuovo)* Qualità percepita di sprite/audio prodotti da operatore AI e interpretazione di C-28 | Media | Alto | Q-21; kit di riferimento; opzione di asset forniti dal proprietario |
+| **R-20** | *(nuovo)* Qualità percepita di sprite/audio prodotti da operatore AI: generare via codice non garantisce qualità artistica (Q-21 approvata con questa riserva) | Media | Alto | Valutazione in scena (S9); kit di riferimento approvato; asset «originali artistici» forniti dal proprietario dove la qualità non basta; placeholder mai spacciati per finali |
 | **R-21** | *(nuovo)* Perdita di contesto tra sessioni dell'operatore AI | Media | Medio | `CLAUDE.md`, registro, test e documenti come memoria |
 | **R-22** | *(nuovo)* Impossibilità di eseguire Godot/Android nel container | Media | Alto | T-16; ambiente alternativo o esecuzione a cura del proprietario |
 
@@ -278,7 +278,7 @@ Stato di tutti: **Aperto** (nessun rischio tecnico è dichiarato risolto).
 | **D-02** | Dispositivo di riferimento (Q-13/Q-22) | Aperta (baseline provvisoria) | Misure |
 | **D-03** | Esito degli spike M0 | Aperta | Architettura definitiva |
 | **D-04** | Gate narrativi G-N1…G-N5 | Aperta | Scrittura per regione |
-| **D-05** | Kit artistico di riferimento approvato | Aperta; dipende da Q-21 | Produzione asset |
+| **D-05** | Kit artistico di riferimento approvato dal proprietario in scena (Q-21 è approvata; resta la valutazione di qualità) | Aperta | Produzione asset in serie |
 | **D-06** | Pipeline audio/musica (Q-06) | Aperta (baseline proposta) | Audio finale |
 | **D-07** | Lingue (Q-05) | **Baseline adottata** (IT primaria, EN prevista); conferma commerciale aperta | Localizzazione |
 | **D-08** | Account/policy store, classificazione (Q-14, Q-23) | Aperta | Release |
@@ -305,7 +305,7 @@ Colonne: stato · raccomandazione/risposta · motivazione · natura (**C** confe
 | **Q-10** | **Parzialmente chiusa** | **Struttura chiusa**: un finale principale giocato (P-37). **Aperta**: varianti di epilogo (I-04) e contenuto (N-09) | Non fissare la verità | P | Struttura sì |
 | **Q-11** | **Chiusa** | Nessun New Game+. Rigiocabilità = nuova campagna con nuovo seed e storia invariata | Evita sistemi complessi senza necessità dimostrata | P | Sì |
 | **Q-12** | **Chiusa** | Solo **portrait** (C-01). Tablet supportati in portrait con layout adattato, non ottimizzati; nessun landscape; gamepad/tastiera non supportati al lancio (mappatura azioni mantenuta per debug; gamepad come opzione di accessibilità futura, priorità O) | Preserva l'interfaccia touch | P | Sì |
-| **Q-13** | **Baseline provvisoria**; dispositivo fisico da confermare | **Minimo**: Android 8+ (API 26 provvisorio, T-14), arm64, 3 GB RAM, GPU classe Mali-G52/Adreno 610. **Riferimento per i test**: un dispositivo di quella classe (da indicare, Q-22). **Consigliati**: 6 GB RAM, GPU classe Adreno 619/Mali-G77 o superiore. Nessun modello del proprietario assunto | Distingue minimo, riferimento e consigliato | P/M | No |
+| **Q-13** | **Baseline provvisoria**; dispositivo fisico da confermare (vedi Q-22) | **Minimo di riferimento (decisione provvisoria del proprietario, 2026-12-13): 3 GB di RAM.** Parametri tecnici provvisori del responsabile, non decisioni del proprietario: Android 8+ (API 26, T-14), arm64, GPU classe Mali-G52/Adreno 610. **Target principale**: dispositivi Android di fascia media. **Riferimento per i test**: un dispositivo fisico da indicare (Q-22). **Consigliati**: 6 GB RAM, GPU classe Adreno 619/Mali-G77 o superiore. Il minimo **non è una garanzia di compatibilità**. Nessun modello del proprietario assunto | Distingue minimo, riferimento e consigliato | P/M | No |
 | **Q-14** | Rinviata (pre-beta) | Approccio: questionario di classificazione onesto sui contenuti violenti, filtro di intensità (P-27), avviso iniziale. **Requisiti Play da verificare** prima della beta | Non si dichiara conformità senza verifica | P | No |
 | **Q-15** | **Chiusa** (modificata) | **Nessuna immagine generata da modelli di immagine nel repository**, nemmeno come moodboard versionata. Riferimenti solo testuali. Moodboard esterni non versionati solo se il proprietario lo desidera | Applica C-28 in modo prudente | P | Sì |
 | **Q-16** | **Chiusa** | **Seed tecnico** (geometria) casuale a nuova campagna, salvato; inserimento manuale opzionale (O). **Contenuti narrativi canonici fissi**, non dipendenti dal seed | Separa geografia e storia | P | Sì |
@@ -313,9 +313,9 @@ Colonne: stato · raccomandazione/risposta · motivazione · natura (**C** confe
 | **Q-18** | **Chiusa** | Export/import manuale priorità O; nessun cloud | Offline | P | Sì |
 | **Q-19** | **Chiusa** (strategia) | **Versionamento esplicito**: `save_version`, `gen_version`, `content_version`. Dopo la 1.0 `gen_version` è **immutabile**: una modifica richiede una nuova versione con il vecchio generatore conservato e test golden; le nuove versioni si applicano a nuove campagne. Salvataggi alpha/beta non garantiti. Contenuti post-rilascio in campagne esistenti solo tramite slot riservati nel plan | Piano congelato (P-04) rende il rischio gestibile | P | Sì |
 | **Q-20** | **Chiusa** | Nessuna variante narrativa legata al seed: stessi documenti, stessi beat; cambia la geografia | Coerenza della storia | P | Sì |
-| **Q-21** | **Nuova — richiede decisione del proprietario** | Interpretazione di C-28: sono «originali» le sprite scritte come dati/codice dall'operatore AI (pixel per pixel, palette bloccata, verificate in scena)? **Raccomandazione**: sì, purché non derivino da modelli di immagine e superino la checklist; il proprietario può fornire/commissionare asset in alternativa | Decide l'intera pipeline artistica | M | **No** |
-| **Q-22** | **Nuova — informazione mancante** | Quale dispositivo Android fisico (o emulatore) usare per le misure e con quale cadenza il proprietario può installare build di test e restituire i log | Senza device nessuno spike è dimostrabile | M | No |
-| **Q-23** | **Nuova — informazione mancante** | Titolarità account Google Play, keystore e firma; regole per push/PR; **visibilità del repository e custodia del Writer's Bible** (l'operatore AI ha come memoria solo il repository: R-21) | Necessario per beta/release e per C-38 | M | No |
+| **Q-21** | **Approvata** (proprietario, 2026-12-13) | Gli asset si distinguono in tre categorie. **(1) Asset artistici originali**: pixel art disegnata o modificata manualmente, con qualità e direzione artistica coerenti con BELOW ZERO. **(2) Asset originali generati proceduralmente**: elementi prodotti da codice specifico del progetto, mantenibile, verificabile e integrato nel gioco. **(3) Placeholder**: geometrie semplici e rappresentazioni provvisorie, **mai considerabili asset artistici definitivi**. Essere generato da codice non garantisce qualità artistica: la valutazione finale avviene nel contesto del gioco, soprattutto per protagonista, creature, ambienti, animazioni e illuminazione. C-28 resta valida (niente immagini da modelli di immagine; vedi Q-15) | Decide la pipeline artistica (P-40) senza contraddire C-28 | C | — |
+| **Q-22** | **Decisione provvisoria registrata**; dispositivo non identificato | **Provvisorio (proprietario, 2026-12-13)**: requisito minimo di riferimento 3 GB di RAM; target principale dispositivi Android di fascia media; **test obbligatori su hardware fisico reale** (l'emulatore non sostituisce le misure su device). **Non identificato** il dispositivo fisico primario: la scelta resta aperta e va confermata esplicitamente; il modello del proprietario non va dedotto. La cadenza con cui il proprietario può installare build e restituire log è ancora da definire. Il requisito provvisorio non è una garanzia di compatibilità | Senza device nessuno spike è dimostrabile | C/M | No |
+| **Q-23** | **Aperta (rinviata)** | Restano aperti: account Google Play, keystore e firma delle build, modalità di distribuzione, visibilità del repository, custodia e gestione della Writer's Bible (l'operatore AI ha come memoria solo il repository: R-21). Saranno affrontati quando la fase di sviluppo lo renderà necessario; regole per push/PR: C-38 | Necessario per beta/release e per C-38 | M | No |
 
 ---
 
@@ -330,7 +330,7 @@ Colonne: stato · raccomandazione/risposta · motivazione · natura (**C** confe
 | **CX-19** | Commercio senza controparte in un luogo isolato | **Aperta (narrativa)**: la meccanica è risolta (P-17), la controparte è N-15/Q-08 | G-N2 |
 | **CX-20** | Mutazioni irreversibili e protagonista | **Parzialmente risolta**: nessuna penalità permanente (Q-09); la parte narrativa è N-07/N-08 | G-N5 |
 | **CX-24** | Gore esplicito vs classificazione | **Risolta con riserva** (P-27) | Q-14, T-14 |
-| **CX-25** | *(nuova)* C-28 «asset originali, niente immagini AI» vs operatore unico AI | **Aperta** | Q-21 |
+| **CX-25** | *(nuova)* C-28 «asset originali, niente immagini AI» vs operatore unico AI | **Risolta con riserva** (Q-21 approvata il 2026-12-13: C-28 resta intatta, nessuna immagine da modelli di immagine; il codice di progetto che genera asset è «originale procedurale»; riserva: la qualità artistica non è garantita dal metodo e si valuta in scena) | S9, approvazione del kit (D-05), R-20 |
 | **CX-27** | *(nuova)* Misure richieste su device vs ambiente cloud senza device | **Mitigata** (T-16, T-17, D-09) | Q-22 |
 
 ### 9.2 Archivio storico (risolte, con riesame del 2026-12-13)
@@ -372,5 +372,6 @@ Colonne: stato · raccomandazione/risposta · motivazione · natura (**C** confe
 **Registro modifiche**
 - **0.2 — 2026-12-13**: revisione di P-01…P-43, Q-01…Q-20, CX-01…CX-24, I/B/T/R/D; aggiunti C-36…C-38, Q-21…Q-23, T-16/T-17, R-19…R-22, D-09/D-10, CX-25…CX-28, I-06; I-05 superata.
 - **Nota sul modello (C-37)**: la sessione che ha prodotto la v0.2 è stata eseguita su Sonnet 5.5, non su Opus: l'ambiente non permette alla sessione di cambiare il proprio modello. Le valutazioni P/Q/CX sono state quindi prese con un modello diverso da quello prescritto; sono state sottoposte a **revisione indipendente da un agente Opus/high** (sola lettura) e le sue segnalazioni sono state applicate. Si raccomanda una ri-valutazione Opus/high delle P «Approvato con modifiche» alla prima sessione Opus.
+- **0.2.2 — 2026-12-13**: ratifica del proprietario di **Q-21** (approvata, tre categorie di asset) e decisione provvisoria **Q-22** (minimo 3 GB RAM, fascia media, test su hardware fisico, dispositivo non identificato); **Q-23** resta aperta. Conseguenze: P-40 da «richiede decisione» ad «Approvato con modifiche» (condizione Q-21 sciolta), CX-25 «risolta con riserva», R-20/D-05 riformulati.
 - **0.2.1 — 2026-12-13**: correzioni dopo la revisione indipendente (stati P-26/P-40, ratifiche, soglia di immersione, pipeline artistica, P-05, CX-26, riferimenti, checker).
 - **0.1 — 2026-12-13**: registro iniziale.

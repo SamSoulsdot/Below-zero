@@ -358,10 +358,10 @@ Schermata all'avvio con **pattern di test** (simbolo appena visibile in ombra) p
 ## 12. Pipeline degli asset originali [C-28]
 
 ### 12.1 Principi
-- **Tutti gli asset sono originali e creati nel progetto**, pixel per pixel, con palette bloccata. **Nessuna immagine generata da modelli di immagine è usata come texture o sprite finale** [C-28]. L'operatore AI produce gli asset come **dati/codice** (pixel-map e script); se tale produzione sia da considerare «originale» ai sensi di C-28 è una **decisione del proprietario (Q-21)**: finché non è presa si produce solo il kit di riferimento.
+- **Tutti gli asset sono originali e creati nel progetto**, pixel per pixel, con palette bloccata. **Nessuna immagine generata da modelli di immagine è usata come texture o sprite finale** [C-28]. Con **Q-21 (approvata)** gli asset sono di tre categorie: **(1) asset artistici originali** (pixel art disegnata o modificata manualmente), **(2) asset originali generati proceduralmente** (codice specifico del progetto, mantenibile e verificabile; sono quelli che l'operatore AI produce come pixel-map e script) e **(3) placeholder** (geometrie semplici, mai arte definitiva). Il codice non garantisce qualità artistica: la valutazione finale è fatta **in scena**, soprattutto per protagonista, creature, ambienti, animazioni e illuminazione. Ogni asset dichiara la categoria in `assets.csv`; i placeholder non escono dalla fase di prototipo come arte finale.
 - Asset modulari, **palette e cluster coerenti**; **ogni asset è testato in scena reale** prima dell'approvazione.
 
-### 12.2 Strumenti e pipeline [P-40, approvato con modifiche]
+### 12.2 Strumenti e pipeline [P-40, approvato con modifiche; Q-21 approvata]
 - **Sorgenti**: file testuali versionabili (pixel-map con indici di palette, definizioni di animazione, parametri di atlas) + script generatori; palette in `.gpl`/testo.
 - **Generazione**: script → PNG indicizzati e atlanti → import Godot; verifica automatica di palette (100% pixel in palette), dimensioni, pivot.
 - **Aseprite** (o altro editor) solo se il proprietario fornisce o approva asset sorgente; i file binari grandi vanno in Git LFS **solo se necessario**.
@@ -412,7 +412,7 @@ Sorgenti testuali (pixel-map, `.gpl`) in Git; Git LFS solo per eventuali binari 
 - Il volume artistico è il principale rischio di produzione (R-15, R-20): ogni asset deve **riutilizzare** parti e palette (palette swap, parti condivise, varianti per hash), e il kit di riferimento va approvato prima di produrre in serie.
 - Priorità degli animati: protagonista (5 direzioni + specchio) e creature con soli stati essenziali (idle, movimento, telegraph, azione, reazione).
 - Ogni asset ha una **versione di prova** verificata in Asset Gym e, per la leggibilità, su dispositivo (D-09).
-- Le decisioni su stile e qualità percepita richiedono l'approvazione del proprietario sul kit di riferimento (Q-21).
+- Le decisioni su stile e qualità percepita richiedono l'approvazione del proprietario sul kit di riferimento, valutato in scena (Q-21 approvata; D-05, R-20).
 
 ---
 

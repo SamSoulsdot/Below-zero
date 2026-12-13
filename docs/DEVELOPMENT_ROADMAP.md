@@ -44,7 +44,7 @@ Il modello principale per le sessioni di progetto è Opus/high (`.claude/setting
 | Fase 0 — Verifiche preliminari (questa baseline) | 1–3 | Approvazione della baseline |
 | M0 — Spike | 12–20 | Dispositivo fisico, 4–8 cicli di test (D-09) |
 | M1 — Prototipi dei sistemi fondamentali | 20–35 | Test di controllo su device |
-| M2 — Vertical slice | 30–50 | Kit artistico (Q-21), playtest esterni |
+| M2 — Vertical slice | 30–50 | Kit artistico approvato in scena (D-05), playtest esterni |
 | M3 — MVP (sistemi core + Regione 1) | 90–150 | Beta chiusa, approvazioni narrative |
 | M4–M6 — Regioni 2–4 | 60–100 ciascuna | Gate narrativi (G-N2…G-N4) |
 | M7 — Regione 5 + finale | 80–130 | G-N5 |
@@ -53,7 +53,7 @@ Il modello principale per le sessioni di progetto è Opus/high (`.claude/setting
 | M10 — Ottimizzazione e release | 20–40 | Account store, firma (Q-23) |
 | **Totale indicativo** | **≈500–850** | |
 
-**Avvertenze**: ordini di grandezza, non impegni. Pixel art e audio prodotti come dati/codice (P-40, Q-06, Q-21) possono pesare più della logica di gioco. Si ricalibra a fine M1, M2 e M3.
+**Avvertenze**: ordini di grandezza, non impegni. Pixel art e audio prodotti come dati/codice (P-40, Q-06; qualità in scena, Q-21 e R-20) possono pesare più della logica di gioco. Si ricalibra a fine M1, M2 e M3.
 
 ---
 
@@ -405,8 +405,8 @@ Se, dopo M3, la ricalibrazione (sessioni reali per regione, cadenza del propriet
 
 ## 16. Prossimi passi concreti
 
-1. **Il proprietario esamina la baseline** (`OPEN_QUESTIONS.md` §0 e §2) e ratifica o corregge: P-26, P-33, P-37 (struttura narrativa), P-40 (pipeline artistica, con Q-21); consigliata: P-13, P-17, P-27.
-2. **Il proprietario risponde** a Q-21 (interpretazione di C-28 per asset prodotti come dati), Q-22 (dispositivo e cadenza di test), Q-23 (account store, firma, regole push/PR). Q-02, Q-03, Q-05, Q-06, Q-07 non bloccano M0.
+1. **Il proprietario esamina la baseline** (`OPEN_QUESTIONS.md` §0 e §2) e ratifica o corregge: P-26, P-33, P-37 (struttura narrativa); consigliata: P-13, P-17, P-27.
+2. **Il proprietario risponde** a Q-22 (identificare il dispositivo fisico primario e la cadenza di test; requisito provvisorio già registrato). Q-21 è approvata; Q-23 (account store, firma, distribuzione, visibilità del repository, Writer's Bible) resta aperta e rinviata. Q-02, Q-03, Q-05, Q-06, Q-07 non bloccano M0.
 3. **Approvazione esplicita** per il push del branch e per la creazione del progetto Godot (inizio di M0) [C-38].
 4. Avvio di **M0**: S0 (ambiente) per primo; poi S1–S10 secondo dipendenze.
 5. **Writer's Bible v0** (gate G-N1) in parallelo a M0.

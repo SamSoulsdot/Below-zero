@@ -24,8 +24,9 @@ Godot 4, GDScript, Android, portrait, offline [C-01][C-02]; 2D top-down inclinat
 
 | Voce | Target proposto |
 |---|---|
-| **Requisiti minimi** (provvisori, Q-13) | Android 8+ (API 26, da confermare in T-14), arm64, ≈3 GB RAM, GPU classe Mali-G52 / Adreno 610 |
-| **Dispositivo di riferimento per i test** | Un dispositivo di quella classe, **da indicare dal proprietario** (Q-22); finché non è noto le misure sono dichiarate «non eseguite» |
+| **Requisito minimo di riferimento** (provvisorio, Q-13) | **3 GB di RAM** (decisione provvisoria del proprietario); parametri tecnici provvisori del responsabile: Android 8+ (API 26, da confermare in T-14), arm64, GPU classe Mali-G52 / Adreno 610. **Non è una garanzia di compatibilità** |
+| **Target principale** | Dispositivi Android di fascia media |
+| **Dispositivo di riferimento per i test** | **Non ancora identificato**; la scelta resta aperta e va confermata esplicitamente (Q-22). I test sono obbligatori su hardware fisico reale; finché non c'è un dispositivo le misure sono «non eseguite» |
 | **Consigliati** | ≈6 GB RAM, GPU classe Adreno 619 / Mali-G77 o superiore |
 | Frame rate | 60 fps target; modalità risparmio 30 fps |
 | RAM (PSS) | ≤450 MB a regime, picco ≤600 MB |
