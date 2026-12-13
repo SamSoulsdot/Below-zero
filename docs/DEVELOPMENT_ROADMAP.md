@@ -80,7 +80,7 @@ Il progetto Godot viene creato **all'inizio di M0, dopo l'approvazione della bas
 | **S6 Risoluzione** [T-06] | 6 formati (es. 720×1600, 1080×2340, 1080×2400, 1440×3200, 1600×2560 tablet, 1200×1920) | `W_log` 240–320 in tutti; nessun mixel; HUD fuori da notch; target ≥48 dp | S0 |
 | **S7 Audio** [T-07] | Latenza e routing bus | Latenza evento→suono ≤120 ms; zero glitch in 5 min | S0 |
 | **S8 Salvataggio** [T-08] | Interruzioni forzate durante la scrittura | 0 corruzioni su 200 prove; recupero da `.bak` 100%; costo autosave sul thread principale ≤150 ms | S0 |
-| **S9 Pixel art** [T-06] | Kit di riferimento (1 parete, 1 pavimento, 3 props, protagonista idle/walk) in Asset Gym | Checklist ART §12.4 al 100%; leggibilità a 3 celle a 3 luminosità su device; **approvazione del proprietario (Q-21)** | S6 |
+| **S9 Pixel art** [T-06] | Kit di riferimento (1 parete, 1 pavimento, 3 props, protagonista idle/walk, 1 creatura, luce della lampada) in Asset Gym | Checklist ART §12.4 al 100%; leggibilità a 3 celle a 3 luminosità su device; **approvazione del proprietario sul kit in scena (D-05; Q-21 è approvata)** | S6 |
 | **S10 Validatore** [T-15] | Plan + validatore su 1000 seed (desktop) | ≤2 s per plan; ≥99% validi entro 10 tentativi; 0 plan validi con softlock rilevato dal bot | — |
 
 **Altre attività di M0**: repository e struttura progetto, CI (lint, test, export debug), scelta GdUnit4 o GUT [P-40], Writer's Bible v0 (gate G-N1), scheda del dispositivo di riferimento (Q-22).
@@ -162,7 +162,7 @@ Copre i tre rischi maggiori: tecnico (chunk, luce, determinismo su Android), di 
 **Dentro l'MVP**
 - **Base completa**: camera di comunicazione, deposito, banco, **fornace**, **laboratorio**, archivio, preparazione, console di salvataggio, stazione di calata.
 - **Regione 1 completa** (Q0–Q3): 5–8 aree memorabili, ≈25–35 moduli, ≈20–25 documenti, 3–5 scene, 2–4 creature/fenomeni.
-- **Sistemi completi**: movimento/camera/controlli, interazione contestuale (standard e importante), scavo+estrazione completi (H1–H4), inventario a peso con sovraccarico, equipaggiamento e barra rapida, **mappa multilivello** con marcatori, **scanner** base, attraversamento verticale (rampe, scale, corde, ascensore), crolli e **gas**, **zaini** e morte con conseguenze, creature con IA (3–4 tipi), direttore di tensione, StoryDirector con beat B0–B1, **laboratorio e analisi**, Archivio e Piste, salvataggio completo (3 slot, backup, console), difficoltà (cursori), accessibilità di base completa.
+- **Sistemi completi**: movimento/camera/controlli, interazione contestuale (standard e importante), scavo+estrazione completi (H1–H4), inventario a peso con sovraccarico, equipaggiamento e barra rapida, **mappa multilivello** con marcatori, **scanner** base, attraversamento verticale (rampe, scale, corde, ascensore), crolli e **gas**, **zaini** e morte con conseguenze, creature con IA (2–3 tipi per la Regione 1, GDD §10), direttore di tensione, StoryDirector con beat B0–B1, **laboratorio e analisi**, Archivio e Piste, salvataggio completo (3 slot, backup, console), difficoltà (cursori), accessibilità di base completa.
 - **Strumenti**: piccone T1–T2, lampada L1–L2, scanner S1, zaino (2 livelli), razzi, puntelli, maschera, corda e rampino, cella energetica, kit medico.
 - **Audio** completo per la Regione 1 (ambienti, firme, tema centrale e variazione regionale, indicatori sonori).
 - **Localizzazione** predisposta.
@@ -186,7 +186,7 @@ Copre i tre rischi maggiori: tecnico (chunk, luce, determinismo su Android), di 
 | **M2** | **Vertical Slice** | §5 | 30–50 | **G2** |
 | **M3** | **MVP** — sistemi core + Regione 1 (Atto 0–I) | §6 | 90–150 | **G3** (ricalibrazione stime, conferma/Piano B) |
 | **M4** | Regione 2 — Cristalline (Atto II) | Contenuti, strumenti (isolamento, scanner S2, lampada L3), creature, N-11 | 60–100 | G4 |
-| **M5** | Regione 3 — Falda (Atto III) | Acqua, attrezzatura subacquea, pompe, creature; **verità interna approvata prima (G-N3)** | 60–100 | G5 |
+| **M5** | Regione 3 — Falda (Atto III) | Acqua, attrezzatura subacquea, pompe, creature; **verità interna approvata prima dei contenuti definitivi dell'Atto IV, idealmente dell'Atto III (G-N3)** | 60–100 | G5 |
 | **M6** | Regione 4 — Ecosistema (Atto IV) | Body horror, tessuto, stanze mutevoli, presenze | 60–100 | G6 |
 | **M7** | Regione 5 + Finale (Atto V) | Strutture, anomalie, finale giocato, epilogo | 80–130 | G7 |
 | **M8** | **Alpha** | Feature e content complete; bilanciamento globale; post-game; accessibilità completa | 40–70 | G8 |
@@ -369,7 +369,7 @@ Se, dopo M3, la ricalibrazione (sessioni reali per regione, cadenza del propriet
 | Livello | Azione | Impatto sul concept |
 |---|---|---|
 | **1** | Ridurre i contenuti opzionali (misteri secondari, post-game esteso) | Minimo |
-| **2** | Ridurre durata per regione (da 4–6 h a 3–4 h) con densità invariata | Durata ≈15–20 h |
+| **2** | Ridurre durata per regione (da 4–6 h a 3–4 h) con densità invariata | Durata ≈15–20 h. **Modifica C-30: richiede decisione del proprietario** |
 | **3** | Fondere Regione 3 (Falda) e Regione 2 (Cristalline) in un'unica regione con identità composita | Meno variabilità; la narrativa resta. **Modifica C-11: richiede decisione del proprietario** |
 | **4** | Rimandare la Regione 4 o 5 in un'espansione post-lancio con finale provvisorio | Rischio di finale incoerente; **sconsigliato**. **Modifica C-11: richiede decisione del proprietario** |
 

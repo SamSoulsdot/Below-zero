@@ -361,7 +361,7 @@ Non decide i beat narrativi, non cambia con la difficoltà [P-18], non dipende d
 ### 7.1 Parametri [P-05]
 - **Dimensione**: 32×32 celle (512×512 px logici).
 - **Anello di attivazione**: chunk entro raggio di Chebyshev 1 dal chunk del giocatore (3×3 = 9) *visibili e simulati*; **anello di precaricamento** raggio 2 in sola generazione dati (nessun nodo); scaricamento a raggio ≥3 con isteresi.
-- Su schermo portrait (≈17×38 celle) la finestra visibile intersecherà tipicamente 2×3 chunk; l'anello 3×3 copre il movimento fino a ≥16 celle senza generazione sul thread principale.
+- Su schermo portrait (≈17×38 celle) la finestra visibile intersecherà tipicamente 2×3 chunk; l'anello 3×3 copre il movimento fino a ≥16 celle senza attese di generazione (single-thread spalmato o worker [P-05]).
 - **Livelli**: il manager gestisce **un solo livello attivo**; al cambio livello, il vecchio set di chunk viene scaricato e il nuovo caricato con *schermata di transizione breve* (≤0,6 s) [GDD §5.16].
 
 ### 7.2 `ChunkData` (puro dato)
@@ -380,7 +380,7 @@ Array piatti (1024 elementi ciascuno), tipizzati:
 ### 7.3 Ciclo di vita di un chunk
 
 ```
-REQUESTED → GENERATING (thread) → READY(data) → APPLYING_DELTA → BUILDING_VIEW (spalmato su frame) → ACTIVE
+REQUESTED → GENERATING (worker o spalmato su frame [P-05]) → READY(data) → APPLYING_DELTA → BUILDING_VIEW (spalmato su frame) → ACTIVE
 ACTIVE → (lontano) → UNLOADING → (view al pool, data in LRU cache) → EVICTED
 ```
 
@@ -778,7 +778,7 @@ Overlay (tre dita): fps, frame time, memoria, chunk (stati, tempi), seed, livell
 
 ## 21. Build ed export
 
-- Export Android (AAB per Play, APK per test); keystore gestito fuori repo e di titolarità del proprietario (Q-23); disponibilità di Godot/JDK/SDK nell'ambiente cloud da verificare (T-16); versione da `project.godot`; `arm64-v8a`; Gradle build personalizzato solo se serve (GDExtension).
+- Export Android (AAB per Play, APK per test); keystore gestito fuori repo (titolarità e modalità: Q-23, aperta); disponibilità di Godot/JDK/SDK nell'ambiente cloud da verificare (T-16); versione da `project.godot`; `arm64-v8a`; Gradle build personalizzato solo se serve (GDExtension).
 - Flag di feature: `debug_tools`, `cheats` esclusi dalle release (`OS.has_feature`).
 - Log persistente (`user://logs/`) con rotazione; esportazione manuale dal menu impostazioni (per bug report), senza rete.
 - Regole store: classificazione contenuti, dichiarazioni dati (nessun dato raccolto), privacy semplice (R-12, Q-14).

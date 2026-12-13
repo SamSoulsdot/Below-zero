@@ -12,7 +12,7 @@
 | Tag | Significato |
 |---|---|
 | **[C-nn]** | **Confermato**: requisito del concept originale. Non si rinegozia senza decisione esplicita. |
-| **[P-nn]** | **Scelta di progetto** introdotta per colmare un vuoto del concept. Lo **stato** (Approvato / con modifiche / Rinviato a verifica tecnica) e le eventuali verifiche sono nel registro `OPEN_QUESTIONS.md` §2. |
+| **[P-nn]** | **Scelta di progetto** introdotta per colmare un vuoto del concept. Lo **stato** (Approvato / con modifiche / Rinviato a verifica tecnica / Richiede decisione del proprietario / Respinto) e le eventuali verifiche sono nel registro `OPEN_QUESTIONS.md` §2. |
 | **[I-nn]** | **Ipotesi di lavoro**: strumento o assunzione provvisoria, da validare con test. |
 | **[N-nn]** | **Slot narrativo** volutamente non definito (vedi `NARRATIVE_DESIGN.md`). |
 | **[B-nn]** | **Parametro da bilanciare**: i valori numerici in questo documento sono punti di partenza, non decisioni. |
@@ -46,7 +46,7 @@ Tutti gli ID sono definiti in `OPEN_QUESTIONS.md`. **Ogni valore numerico non ma
 
 **BELOW ZERO** è un'avventura narrativa horror-mystery per Android, in verticale, completamente offline. Il giocatore è un tecnico di attrezzature minerarie e scientifiche, che resta senza contatti con la superficie in una miniera sconfinata dopo che la spedizione ha perso ogni contatto. Scavare è il modo per andare *oltre*: ogni galleria aperta è una domanda nuova, non una risorsa in più. [C-04][C-06]
 
-**Promessa al giocatore**: *«Scenderai più in profondità di quanto avresti dovuto, e non sarai sicuro di ciò che hai visto.»*
+**Promessa al giocatore**: *«Scenderai più in profondità di quanto avresti dovuto, e dubiterai di ciò che hai visto.»*
 
 **Cosa il giocatore deve ricordare** a fine partita: le scoperte, i silenzi, le stanze, gli eventi. Non il numero di minerali o di edifici. [C-04]
 
@@ -573,7 +573,7 @@ Tutti i pericoli sono **leggibili e prevenibili**. Ogni pericolo ha: segnale pre
 | **Laboratorio** | Analizza campioni e reperti; produce risultati e sblocchi | Atto I |
 | **Stanza di preparazione** | Equipaggiamento, barra rapida, preset | Presente |
 | **Archivio** | Reperti, documenti, Piste, Bacheca ipotesi | Presente |
-| **Terminale di scambio** | Commercio secondario a baratto [P-17] | Atto I-II |
+| **Terminale di scambio** | Commercio secondario a baratto [P-17]; fuori dall'MVP | Priorità F |
 | **Stazione di calata** | Ascensore verso le stazioni sbloccate | Presente |
 
 **Comportamento.**
@@ -598,7 +598,7 @@ Tutti i pericoli sono **leggibili e prevenibili**. Ogni pericolo ha: segnale pre
 
 **Meccanismo.** Un **Progetto** (blueprint) è una ricetta di strumento/miglioramento. Si sblocca per: (a) **analisi** di un campione/reperto specifico al laboratorio; (b) lettura di un documento; (c) scoperta ambientale (un dispositivo funzionante da copiare); mai per grinding. Si costruisce con **materiali lavorati** al banco/fornace.
 
-**Catalogo strumenti iniziale (≈20; priorità e sblocco narrativo in `DEVELOPMENT_ROADMAP.md`)**:
+**Catalogo strumenti iniziale (≈20; priorità in `DEVELOPMENT_ROADMAP.md` §9; sblocco da definire in fase di contenuto)**:
 
 | Famiglia | Strumenti |
 |---|---|

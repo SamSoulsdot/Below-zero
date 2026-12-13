@@ -189,7 +189,7 @@ Ogni regione viene verificata con: luminosità schermo 30/50/100%, lampada al 10
 | Sovraccarico | (variante) | — | Postura, passo più lento |
 | Nuoto/immersione | 6 | 8 | Con attrezzatura subacquea |
 
-**Stima**: ≈14 animazioni × 5 direzioni × ≈5,3 frame ≈ **370 frame** a 24×32 (+ layer strumenti 4 tier ≈ +120). Gestibile.
+**Stima**: 11 animazioni con frame propri (58 frame) × 5 direzioni ≈ **290 frame** a 24×32 (più la variante di sovraccarico) (+ layer strumenti 4 tier ≈ +120). Gestibile.
 
 ### 6.2 Creature
 Contratto minimo per creatura [GDD §5.11]: **idle, movimento, telegraph (anticipazione), attacco/azione, reazione (ferita/luce), scomparsa/morte**; 4 direzioni + specchio dove possibile; i set piece usano animazioni scenografiche per parti (testa, arti, tessuti) invece di frame completi.
@@ -382,7 +382,7 @@ Schermata all'avvio con **pattern di test** (simbolo appena visibile in ombra) p
 9. Approvazione → merge (con versione e changelog)
 ```
 
-**Asset Gym**: scena di prova con muri, pavimenti, lampada e luci della regione; mostra asset a scala reale su dispositivo; include i controlli: *luminosità 30/50/100%, lampada 100/10%, daltonismo, riduzione effetti*. Prima di produrre in massa un kit, si crea un **kit di riferimento ridotto** (1 regione, 1 materiale di parete, 1 pavimento, 3 props, 1 creatura) e lo si valuta nella Gym [T-06].
+**Asset Gym**: scena di prova con muri, pavimenti, lampada e luci della regione; mostra asset a scala reale su dispositivo; include i controlli: *luminosità 30/50/100%, lampada 100/10%, daltonismo, riduzione effetti*. Prima di produrre in massa un kit, si crea un **kit di riferimento ridotto** (1 regione, 1 materiale di parete, 1 pavimento, 3 props, protagonista idle/walk, 1 creatura, con luce della lampada) e lo si valuta nella Gym [T-06].
 
 ### 12.4 Checklist di approvazione
 

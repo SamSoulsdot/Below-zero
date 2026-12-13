@@ -18,7 +18,7 @@ Definisce invece: la **struttura** del mistero, le **domande** che il giocatore 
 Tre regole di scrittura, applicate a ogni contenuto:
 
 1. **Regola della compatibilità multipla.** Ogni indizio deve essere coerente con **almeno due** famiglie interpretative di lavoro (§2.2) fino al *Gate di verità* (§3.4). Se un indizio le elimina tutte tranne una, non può essere scritto prima del gate.
-2. **Regola dell'osservatore.** I contenuti sono sempre filtrati da una fonte con punto di vista, memoria e strumenti limitati (un tecnico, una dottoressa, un sensore). Nessuna voce onnisciente, nessun «narratore».
+2. **Regola dell'osservatore.** I contenuti sono sempre filtrati da una fonte con punto di vista, memoria e strumenti limitati (un tecnico, un medico, un sensore). Nessuna voce onnisciente, nessun «narratore».
 3. **Regola dell'asimmetria.** Ogni risposta ottenuta genera almeno una domanda nuova più interessante della precedente.
 
 ---
@@ -126,7 +126,7 @@ Obiettivo: ≈25–35 misteri secondari nell'intero gioco [P-38].
 
 ## 3. Struttura narrativa
 
-### 3.1 Struttura a atti ([P-37], approvato con modifiche; ratifica del proprietario consigliata)
+### 3.1 Struttura a atti ([P-37], baseline provvisoria; **ratifica del proprietario richiesta**)
 
 Semi-aperta [C-07]: **eventi principali prestabiliti** (beat), **libertà nell'ordine delle scoperte** all'interno di ciascun atto e tra aree opzionali. Gli atti coincidono con le regioni per chiarezza di produzione; la narrazione *sovrappone* gli atti attraverso indizi anticipatori.
 
@@ -159,7 +159,7 @@ Ogni beat ha: **funzione**, **condizione di innesco**, **vincoli di contenuto**.
 | **B2.3** | Primo fenomeno fisico non spiegabile | M | Lasciare la «fisica normale» | Compatibile con ≥2 famiglie |
 | **B3.1** | Passaggio alla verticalità ostile | M | Isolamento | — |
 | **B3.2** | Documento corrotto / informazione mancante | M | Memoria e perdita | Il «vuoto» è un indizio |
-| **B3.3** | Incontro con tracce umane recenti | M | Alzare la posta (DQ-3) | Non rivela lo stato dei membri |
+| **B3.3** | Incontro con tracce umane (l'età delle tracce resta in compatibilità multipla, N-04/N-14) | M | Alzare la posta (DQ-3) | Non rivela lo stato dei membri |
 | **B4.1** | Prima esposizione di body horror integrato | M | Tono dell'Atto IV | Funzione narrativa dichiarata |
 | **B4.2** | Incontro con una «presenza» ambigua | M | Scuotere DQ-4/DQ-5 | N-12 resta aperto |
 | **B4.3** | Rovesciamento della certezza sulla natura della miniera | M | Avviare DQ-6 | **Non** definisce la verità |
@@ -389,7 +389,7 @@ Strumenti, tutti sotto i guardrail del GDD §5.12:
 
 | Fase | Dubbio |
 |---|---|
-| 1 | «Forse sono stanco» |
+| 1 | «Forse ho bisogno di una pausa» |
 | 2 | «Forse il sensore è guasto» |
 | 3 | «Questo documento non può essere vero» |
 | 4 | «Questa stanza è diversa» |

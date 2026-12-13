@@ -94,6 +94,14 @@ def main():
         if row and re.search(r"\b(definito come|è stato scelto|deciso:|canone:)", " ".join(row), re.I):
             err(f"N-{i:02d}: sembra assegnato un valore")
 
+    for f in files:
+        for ln, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if f.name != "OPEN_QUESTIONS.md" and re.match(r"\|\s*\**N-\d\d\**\s*\|", line) and "non definit" not in line.lower():
+                err(f"{f.relative_to(ROOT)}:{ln}: riga di slot N senza «Non definito»")
+    nar = (DOCS / "NARRATIVE_DESIGN.md").read_text(encoding="utf-8")
+    if not re.search(r"Stato di tutti gli slot[^\n]*NON DEFINIT", nar + reg, re.I):
+        err("manca la dichiarazione «Stato di tutti gli slot: NON DEFINITO»")
+
     # 7. riferimenti agli ID
     for f in files:
         txt = f.read_text(encoding="utf-8")
@@ -130,6 +138,16 @@ def main():
                 if m.group(2) not in secmap.get(abbr[m.group(1)], set()):
                     err(f"{f.relative_to(ROOT)}:{ln}: {m.group(1)} §{m.group(2)} non esiste")
 
+    secmap["OPEN_QUESTIONS.md"] = secmap.get("OPEN_QUESTIONS.md", set()) | {str(i) for i in range(0, 11)}
+    for f in files:
+        for ln, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            for m in re.finditer(r"§\s*(GDD|TECH|ART|NARR|ROADMAP)\s*(\d+(?:\.\d+)?)", line):
+                if m.group(2) not in secmap.get(abbr[m.group(1)], set()):
+                    err(f"{f.relative_to(ROOT)}:{ln}: §{m.group(1)} {m.group(2)} non esiste")
+            for m in re.finditer(r"OPEN_QUESTIONS(?:\.md)?`?\s*§\s*(\d+(?:\.\d+)?)", line):
+                if m.group(1) not in secmap["OPEN_QUESTIONS.md"]:
+                    err(f"{f.relative_to(ROOT)}:{ln}: OPEN_QUESTIONS §{m.group(1)} non esiste")
+
     # 8b. coerenza dei conteggi dichiarati nel README con il registro
     counts = {}
     for i in range(1, EXPECTED["P"] + 1):
@@ -142,8 +160,56 @@ def main():
     for st, n in counts.items():
         if f"{st} {n}" not in rd:
             err(f"docs/README.md: conteggio «{st} {n}» non coincide con il registro")
-    if f"Approvato" in reg and not re.search(rf"\*\*Esito\*\*: Approvato {counts.get('Approvato',0)} ·", reg):
-        err("registro §2: riga Esito non coincide con i conteggi reali degli stati P")
+    em = re.search(r"\*\*Esito\*\*: (.*?)(?: Sono stati|\n)", reg)
+    if not em:
+        err("registro §2: riga Esito mancante")
+    else:
+        for st in STATI_P - {"Respinto"}:
+            m = re.search(re.escape(st) + r" (\d+)(?! \w)", em.group(1)) if st != "Approvato" else re.search(r"Approvato (\d+) ·", em.group(1))
+            if not m or int(m.group(1)) != counts.get(st, 0):
+                err(f"registro §2: Esito per «{st}» ({m.group(1) if m else 'assente'}) diverso dal conteggio reale ({counts.get(st, 0)})")
+    # ratifica coerente con lo stato
+    for i in range(1, EXPECTED["P"] + 1):
+        row = defined.get(f"P-{i:02d}")
+        if row and len(row) >= 7:
+            st = row[1].strip("* ")
+            rat = row[6]
+            if rat.startswith("**Richiesta") and not st.startswith("Richiede decisione"):
+                err(f"P-{i:02d}: ratifica «Richiesta» ma stato «{st[:40]}»")
+            if st.startswith("Richiede decisione") and not ("Richiesta" in rat or "Q-" in rat):
+                err(f"P-{i:02d}: stato «Richiede decisione» senza ratifica «Richiesta»")
+    # stesse ratifiche nei documenti
+    for f in files:
+        for ln, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if f.name == "OPEN_QUESTIONS.md" and line.startswith("|"):
+                continue
+            for m in re.finditer(r"\[?P-(\d\d)\]?[^.|]{0,60}ratifica[^.|]{0,40}?(consigliata|richiesta)", line, re.I):
+                row = defined.get(f"P-{m.group(1)}")
+                if row and len(row) >= 7:
+                    req = row[6].startswith("**Richiesta")
+                    if req and m.group(2).lower() == "consigliata":
+                        err(f"{f.relative_to(ROOT)}:{ln}: P-{m.group(1)} ha ratifica «consigliata» ma il registro dice «Richiesta»")
+    # vocabolario stati Q (solo §8)
+    sec8 = reg[reg.find("## 8. Domande"):reg.find("## 9.")]
+    qok = ("Chiusa", "Approvata", "Parzialmente chiusa", "Aperta", "Assorbita", "Baseline", "Decisione provvisoria", "Rinviata")
+    for cells in table_rows(sec8):
+        mm = re.fullmatch(r"\*\*(Q-\d\d)\*\*", cells[0])
+        if mm and not cells[1].replace("*", "").strip().startswith(qok):
+            err(f"{mm.group(1)}: stato non nel vocabolario ({cells[1][:40]})")
+    # elenco «chiuse» del README coerente con il registro
+    mr = re.search(r"Chiuse/approvate (\d+) \(([^)]*)\)", rd)
+    if mr:
+        ids = set()
+        for part in re.split(r",\s*", mr.group(2)):
+            rg = re.fullmatch(r"Q-(\d\d)(?:…Q-(\d\d))?", part.strip())
+            if rg:
+                ids.update(range(int(rg.group(1)), int(rg.group(2) or rg.group(1)) + 1))
+        if len(ids) != int(mr.group(1)):
+            err("docs/README.md: numero di Q chiuse/approvate non coincide con l'elenco")
+        for q in ids:
+            for cells in table_rows(sec8):
+                if cells[0] == f"**Q-{q:02d}**" and not cells[1].replace("*", "").strip().startswith(("Chiusa", "Approvata")):
+                    err(f"docs/README.md: Q-{q:02d} elencata come chiusa ma nel registro è «{cells[1][:30]}»")
 
     # 9. tabelle: numero di colonne coerente nel blocco
     for f in sorted(DOCS.glob("*.md")):
@@ -200,9 +266,19 @@ def main():
             err(f"{a.name}: name diverso dal nome del file")
     import json
     try:
-        json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
+        st = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
+        if st.get("model") != "opus" or st.get("effortLevel") != "high":
+            err("settings.json: il modello principale deve essere opus/high (C-37)")
+        extra = set(st) - {"model", "effortLevel"}
+        if extra:
+            err(f"settings.json: chiavi non previste dalla baseline (da approvare): {sorted(extra)}")
     except Exception as e:
         err(f".claude/settings.json non valido: {e}")
+    want = {"implementation": ("sonnet", "medium"), "qa-reviewer": ("opus", "high"), "documentation-auditor": ("haiku", "low")}
+    for name, (mdl, eff) in want.items():
+        t = (ROOT / ".claude/agents" / f"{name}.md").read_text(encoding="utf-8")
+        if not re.search(rf"^model: {mdl}$", t, re.M) or not re.search(rf"^effort: {eff}$", t, re.M):
+            err(f"{name}.md: mappatura attesa {mdl}/{eff} (C-37)")
 
     # 12. nessun progetto Godot / codice di gioco in questa fase
     for pat in ("project.godot", "*.gd"):
