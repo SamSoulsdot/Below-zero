@@ -1,6 +1,6 @@
 # BELOW ZERO — Art Direction
 
-> Versione 0.1 — pre-produzione.
+> Versione 0.2 — baseline (2026-12-13). Le decisioni sono tracciate in `OPEN_QUESTIONS.md`; il tag `[P-nn]` indica una scelta di progetto con stato di valutazione nel registro (non più «proposta non esaminata»).
 > Legenda: **[C-nn]** confermato · **[P-nn]** proposta · **[T-nn]** da verificare · **[B-nn]** da bilanciare. Registro in `OPEN_QUESTIONS.md`.
 > Le **dimensioni, i colori esadecimali e i numeri di frame** sono proposte di partenza da validare nella scena di prova «Asset Gym» (§12.3).
 
@@ -21,7 +21,7 @@ Pixel art indie **dettagliata, curata e coerente**, **scura e cinematografica** 
 5. **Coerenza materica.** Un solo «pennello»: stessa densità di pixel, stesso metodo di ombreggiatura, stessa filosofia di outline in tutti gli asset.
 
 ### 1.3 Riferimenti di tono (descrittivi, non da copiare)
-Illustrazione cinematografica di cave e laboratori; fotografia di miniere e grotte con una sola fonte di luce; pixel art atmosferica indie con forte illuminazione; body horror *anatomico-industriale*. I riferimenti **non** devono essere immagini AI usate come texture [C-28]; possono essere usati *solo come mood board interna* (non nel gioco, non come base di tracciamento).
+Illustrazione cinematografica di cave e laboratori; fotografia di miniere e grotte con una sola fonte di luce; pixel art atmosferica indie con forte illuminazione; body horror *anatomico-industriale*. **Nessuna immagine generata da modelli di immagine** è usata nel gioco né versionata nel repository, nemmeno come moodboard (Q-15, chiusa); i riferimenti sono descrizioni testuali.
 
 ### 1.4 Prospettiva
 **Top-down inclinata (3/4)** [C-03]: le pareti mostrano una faccia superiore e un fronte; le entità hanno profondità tramite y-sort; **nessuna rotazione di sprite** (il 3/4 non la sopporta). La luce proviene sempre «dall'osservatore» (lampada) con eventuali sorgenti secondarie coerenti.
@@ -30,20 +30,20 @@ Illustrazione cinematografica di cave e laboratori; fotografia di miniere e grot
 
 ## 2. Pixel density e risoluzione
 
-### 2.1 Parametri base [P-01][P-02]
+### 2.1 Parametri base [P-01][P-02] — provvisori fino a G0 (verifica S9)
 
 | Parametro | Valore proposto |
 |---|---|
 | **Tile logico** | 16×16 px |
 | **Protagonista** | Frame 24×32 px (corpo ≈12×24 visibili; ancora ai piedi) |
 | **Creature piccole / medie / grandi / set piece** | 16–24 px · 32×32 · 48×48–64×64 · 96×96 e oltre (a pezzi) |
-| **Risoluzione logica del mondo** | Larghezza 240–320 px; target 270 px (altezza variabile, ≈600 px su 1080×2400) |
+| **Risoluzione logica del mondo** | **Derivata** dalla scala intera (`W_log = floor(W_fisica/k)`, 240–320 px; ≈270×600 su 1080×2400) — vedi `TECHNICAL_DESIGN.md` §3.6 |
 | **Scala di presentazione** | Intera (3×, 4×, 5×…) calcolata sulla larghezza fisica |
 | **Filtro texture** | NEAREST, nessun mipmap |
 | **Rotazione/scala sprite** | Vietata; scalatura solo per effetti di UI a multipli interi |
 | **Snap** | Posizioni e camera agganciate al pixel logico |
 
-**Perché 16 px e 270 px di larghezza**: a 4× su un 1080×2400 il tile misura 64 px fisici (≈4–5 mm su telefoni da 6,5″): leggibile con la mano che regge il telefono; ≈17×37 celle visibili in verticale: abbastanza contesto per l'orientamento senza minimizzare i personaggi. **Da validare con test su dispositivo [T-06]**: se risultasse troppo grande/piccolo si valuta tile 12 o 20 *prima* della produzione di asset.
+**Perché 16 px e larghezza logica ≈270 px (caso di 1080 px fisici, k=4; il valore è derivato, non fisso [P-01])**: a 4× su un 1080×2400 il tile misura 64 px fisici (≈4–5 mm su telefoni da 6,5″): leggibile con la mano che regge il telefono; ≈17×37 celle visibili in verticale: abbastanza contesto per l'orientamento senza minimizzare i personaggi. **Da validare con test su dispositivo [T-06]**: se risultasse troppo grande/piccolo si valuta tile 12 o 20 *prima* della produzione di asset.
 
 ### 2.2 «Pixel density» e regole di coerenza
 - **Un pixel = un pixel di gioco**: nessun mixel (pixel di dimensioni diverse), nessuna sub-pixel animation.
@@ -57,7 +57,7 @@ Illustrazione cinematografica di cave e laboratori; fotografia di miniere e grot
 ## 3. Palette
 
 ### 3.1 Principi
-Palette **globale limitata (≈64 colori)** + **rampe di regione** (≤16 colori ciascuna) per mantenere coerenza e consentire modifiche (es. tinte per stati di infezione). Rampe da **5–6 passi** con **spostamento di tinta** (ombre verso il freddo/viola, luci verso il caldo) per profondità cinematografica. Salvata come file `.gpl`/`.aseprite` in repo; ogni asset deve essere **indicizzato** a questa palette (script di verifica in pipeline).
+Palette **globale limitata (≈64 colori)** + **rampe di regione** (≤16 colori ciascuna) per mantenere coerenza e consentire modifiche (es. tinte per stati di infezione). Rampe da **5–6 passi** con **spostamento di tinta** (ombre verso il freddo/viola, luci verso il caldo) per profondità cinematografica. Salvata come sorgente testuale e file `.gpl` in repo; ogni asset deve essere **indicizzato** a questa palette (script di verifica in pipeline).
 
 ### 3.2 Rampe proposte (esadecimali provvisori [I])
 
@@ -358,15 +358,14 @@ Schermata all'avvio con **pattern di test** (simbolo appena visibile in ombra) p
 ## 12. Pipeline degli asset originali [C-28]
 
 ### 12.1 Principi
-- **Tutti gli asset sono originali e creati nel progetto** (pixel art disegnata/animata a mano o con strumenti manuali). **Nessuna immagine generata da AI è usata come texture o sprite finale** [C-28].
-- Le immagini AI (se usate) sono limitate a *moodboard esplorative interne*, mai tracciate, mai incluse nel repo di produzione (Q-15).
+- **Tutti gli asset sono originali e creati nel progetto**, pixel per pixel, con palette bloccata. **Nessuna immagine generata da modelli di immagine è usata come texture o sprite finale** [C-28]. L'operatore AI produce gli asset come **dati/codice** (pixel-map e script); se tale produzione sia da considerare «originale» ai sensi di C-28 è una **decisione del proprietario (Q-21)**: finché non è presa si produce solo il kit di riferimento.
 - Asset modulari, **palette e cluster coerenti**; **ogni asset è testato in scena reale** prima dell'approvazione.
 
-### 12.2 Strumenti proposti [P-40]
-- Pixel art: **Aseprite** (o equivalente) con file sorgenti `.aseprite` nel repo (LFS).
-- Palette: file condiviso `.gpl`.
-- Export: script (CLI Aseprite) → spritesheet PNG + JSON → import in Godot via script *EditorImportPlugin* o conversione a `SpriteFrames`.
-- Tile: Aseprite → atlas + `TileSet` Godot (con script per autotile).
+### 12.2 Strumenti e pipeline [P-40, approvato con modifiche]
+- **Sorgenti**: file testuali versionabili (pixel-map con indici di palette, definizioni di animazione, parametri di atlas) + script generatori; palette in `.gpl`/testo.
+- **Generazione**: script → PNG indicizzati e atlanti → import Godot; verifica automatica di palette (100% pixel in palette), dimensioni, pivot.
+- **Aseprite** (o altro editor) solo se il proprietario fornisce o approva asset sorgente; i file binari grandi vanno in Git LFS **solo se necessario**.
+- **Test visivo**: scena «Asset Gym» (§12.3) con rendering di riferimento; screenshot automatici solo se S0 dimostra un renderer offscreen/display virtuale (il driver `--headless` non disegna).
 - Audio: fuori ambito di questo documento (Q-06).
 
 ### 12.3 Flusso di produzione
@@ -374,7 +373,7 @@ Schermata all'avvio con **pattern di test** (simbolo appena visibile in ombra) p
 ```
 1. Brief (scheda asset: funzione, regione, dimensione, animazioni, palette)
 2. Sketch / silhouette test (a 1×)
-3. Pixel art in Aseprite (palette bloccata, layer organizzati)
+3. Pixel art come sorgente testuale (pixel-map + palette indicizzata bloccata [P-40]; Aseprite solo se il proprietario fornisce sorgenti)
 4. Animazione (frame, timing, hitpoint, pivot)
 5. Esportazione automatica (spritesheet + metadati)
 6. IMPORT in Godot (atlante, TileSet / SpriteFrames, tag)
@@ -404,7 +403,16 @@ Schermata all'avvio con **pattern di test** (simbolo appena visibile in ombra) p
 Ordine di produzione: **(1)** protagonista base + 1 kit di regione 1 + lampada + HUD minimo (Slice) → **(2)** kit Regione 1 completo + creature 1–3 → **(3)** Regioni 2–5 una alla volta → **(4)** set piece e polish. Il **riutilizzo** (palette swap, parti condivise, varianti procedurali) è raccomandato per rispettare R-15.
 
 ### 12.6 Versionamento
-Sorgenti `.aseprite` e `.gpl` sotto Git LFS; export in cartella generata (non modificare a mano); registro degli asset (`assets.csv`) con stato (bozza/approvato/finale).
+Sorgenti testuali (pixel-map, `.gpl`) in Git; Git LFS solo per eventuali binari grandi [P-40]; export in cartella generata (non modificare a mano); registro degli asset (`assets.csv`) con stato (bozza/approvato/finale).
+
+---
+
+### 12.7 Vincoli del modello operativo (operatore singolo)
+
+- Il volume artistico è il principale rischio di produzione (R-15, R-20): ogni asset deve **riutilizzare** parti e palette (palette swap, parti condivise, varianti per hash), e il kit di riferimento va approvato prima di produrre in serie.
+- Priorità degli animati: protagonista (5 direzioni + specchio) e creature con soli stati essenziali (idle, movimento, telegraph, azione, reazione).
+- Ogni asset ha una **versione di prova** verificata in Asset Gym e, per la leggibilità, su dispositivo (D-09).
+- Le decisioni su stile e qualità percepita richiedono l'approvazione del proprietario sul kit di riferimento (Q-21).
 
 ---
 

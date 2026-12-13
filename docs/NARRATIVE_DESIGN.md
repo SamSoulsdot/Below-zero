@@ -1,6 +1,6 @@
 # BELOW ZERO — Narrative Design
 
-> Versione 0.1 — pre-produzione.
+> Versione 0.2 — baseline (2026-12-13). Le decisioni sono tracciate in `OPEN_QUESTIONS.md`; il tag `[P-nn]` indica una scelta di progetto con stato di valutazione nel registro (non più «proposta non esaminata»).
 > Legenda tag identica al GDD: **[C-nn]** confermato · **[P-nn]** proposta · **[I-nn]** ipotesi di lavoro · **[N-nn]** slot narrativo volutamente non definito · **[B-nn]** da bilanciare. Registro completo in `OPEN_QUESTIONS.md`.
 
 ---
@@ -13,7 +13,7 @@ Definisce invece: la **struttura** del mistero, le **domande** che il giocatore 
 
 **Ogni esempio di scena, documento o evento in questo file è un *pattern* illustrativo, non canone.** Un esempio diventa canone solo se promosso esplicitamente in `OPEN_QUESTIONS.md`.
 
-### 0.1 Come evitare di definire la verità per accident
+### 0.1 Come evitare di definire la verità per accidente
 
 Tre regole di scrittura, applicate a ogni contenuto:
 
@@ -27,7 +27,7 @@ Tre regole di scrittura, applicate a ogni contenuto:
 
 ### 1.1 Premessa [C-06]
 
-Il protagonista è un tecnico specializzato in attrezzature minerarie e scientifiche, membro di una spedizione sotterranea. A seguito di un evento misterioso la spedizione perde ogni contatto con la superficie. Il protagonista resta isolato, senza rifornimenti automatici. **Primo obiettivo**: ripristinare le comunicazioni e capire cosa è successo. Progressivamente emerge che il problema è molto più profondo.
+Il protagonista è un tecnico specializzato in attrezzature minerarie e scientifiche, membro di una spedizione sotterranea. A seguito di un evento misterioso la spedizione perde ogni contatto con la superficie. Il protagonista resta senza contatti con la superficie e senza rifornimenti automatici. **Primo obiettivo**: ripristinare le comunicazioni e capire cosa è successo. Progressivamente emerge che il problema è molto più profondo.
 
 ### 1.2 Tono
 
@@ -69,7 +69,7 @@ Gli elementi di fondo sono dichiarati come **slot non assegnati**. Gli autori pr
 | N-14 | Cronologia reale (da quanto tempo è sotto la spedizione) | **Non definito** | La cronologia può essere incoerente per design (§5.4) |
 | N-15 | Controparte del commercio/scambio e dei rifornimenti | **Non definito** | Può essere un indizio, non deve richiedere risposta |
 
-**Regola**: nel Writer's Bible interno (privato, non nel repo pubblico), ogni documento riporta per ogni slot a quali ipotesi è compatibile (§2.3). Finché il Gate di verità non è passato, nessun documento può essere *incompatibile* con più di una famiglia.
+**Regola**: nel Writer's Bible interno (privato; posizione, custodia e accesso dell'operatore AI da decidere: Q-23), ogni documento riporta per ogni slot a quali ipotesi è compatibile (§2.3). Finché il Gate di verità non è passato, nessun documento può essere *incompatibile* con più di una famiglia.
 
 ### 2.2 Famiglie interpretative di lavoro [I-01]
 
@@ -82,7 +82,7 @@ Gli elementi di fondo sono dichiarati come **slot non assegnati**. Gli autori pr
 | **H-PERC** | L'origine del problema è principalmente percettiva/cognitiva (il problema è anche *in chi guarda*) |
 | **H-ALT** | Una spiegazione che non appartiene a nessuna delle precedenti |
 
-Le famiglie **non sono ipotesi che il gioco offre al giocatore**: sono bussole per gli scrittori. Le *schede-ipotesi* della Bacheca (§6.4) sono formulate in modo diverso, in linguaggio da personaggio, e **non corrispondono 1:1** alle famiglie.
+Le famiglie **non sono ipotesi che il gioco offre al giocatore**: sono bussole per gli scrittori. Le *schede-ipotesi* della Bacheca (§5.8) sono formulate in modo diverso, in linguaggio da personaggio, e **non corrispondono 1:1** alle famiglie.
 
 ### 2.3 Test di compatibilità (per ogni contenuto)
 
@@ -102,7 +102,7 @@ Il giocatore si pone, in quest'ordine approssimativo, le seguenti domande. **Son
 | **DQ-3** | Dove sono gli altri? Cosa ne è stato? | Atto I | Frammentaria, dolorosa |
 | **DQ-4** | Le creature sono ciò che sembrano? | Atto II–III | Ambigua |
 | **DQ-5** | Posso fidarmi di ciò che vedo, sento, leggo? | Atto II–IV | Mai chiusa |
-| **DQ-6** | La miniera è naturale? | Atto III–IV | Rovesciata nell'Atto V |
+| **DQ-6** | La miniera è naturale? | Atto III–IV | Messa in dubbio o riformulata nell'Atto V (in che modo: N-05) |
 | **DQ-7** | Cosa c'è laggiù e perché non dovrebbe esistere? | Atto V | Asintotica (si avvicina, non si esaurisce) |
 | **DQ-8** | Cosa significa tutto questo per me/la superficie? | Finale | Scelta e conseguenza |
 
@@ -126,7 +126,7 @@ Obiettivo: ≈25–35 misteri secondari nell'intero gioco [P-38].
 
 ## 3. Struttura narrativa
 
-### 3.1 Struttura a atti (proposta [P-37])
+### 3.1 Struttura a atti ([P-37], approvato con modifiche; ratifica del proprietario consigliata)
 
 Semi-aperta [C-07]: **eventi principali prestabiliti** (beat), **libertà nell'ordine delle scoperte** all'interno di ciascun atto e tra aree opzionali. Gli atti coincidono con le regioni per chiarezza di produzione; la narrazione *sovrappone* gli atti attraverso indizi anticipatori.
 
@@ -135,7 +135,7 @@ Semi-aperta [C-07]: **eventi principali prestabiliti** (beat), **libertà nell'o
 | **0 — Prologo** | Base | Quiete rotta | Capire dove siamo, riparare le comunicazioni | Insegnare i sistemi, piantare DQ-1/DQ-2 |
 | **I** | Crosta | **Assenza** | Raggiungere i componenti per ripristinare il collegamento; trovare tracce | Insediare l'ordinario perché possa incrinarsi; DQ-3 |
 | **II** | Cristalline | **Interferenza** | Ripristinare/estendere il collegamento; capire cosa disturba | Prime anomalie fisiche; esito delle comunicazioni (N-11); DQ-4 |
-| **III** | Falda | **Pressione** | Seguire la spedizione verso il basso | Isolamento, informazione corrotta, memoria; DQ-5 |
+| **III** | Falda | **Pressione** | Scendere, seguendo le tracce lasciate | Isolamento, informazione corrotta, memoria; DQ-5 |
 | **IV** | Ecosistema profondo | **Crescita** | Attraversare/capire un ambiente vivo | Body horror al culmine; DQ-4 e DQ-6 si intrecciano |
 | **V** | Zona sconosciuta | **Struttura** | Raggiungere ciò che c'è sotto | Rovesciamento delle certezze; DQ-7 |
 | **Finale** | Zona sconosciuta | Soglia | Scegliere come finire | Esito (N-09) |
@@ -184,8 +184,8 @@ Ogni beat ha: **funzione**, **condizione di innesco**, **vincoli di contenuto**.
 | Gate | Quando | Cosa deve essere deciso |
 |---|---|---|
 | **G-N1** | Prima dell'Atto I completo | Tono, formato dei documenti, lessico, stile; nome progetto interno (Q-02, Q-03) |
-| **G-N2** | Prima dell'Atto II completo | Esito N-11 (l'esito delle comunicazioni) — *non* la natura dell'anomalia |
-| **G-N3 «Gate di verità»** | **Prima di scrivere i contenuti definitivi dell'Atto IV** (e idealmente dell'Atto III) | Approvazione di N-01, N-03, N-04, N-06 (almeno come verità *interna* del Writer's Bible, mai mostrata per intero) |
+| **G-N2** | Prima dell'Atto II completo | Esito N-11 (l'esito delle comunicazioni) e, se serve, N-15 — *non* la natura dell'anomalia |
+| **G-N3 «Gate di verità»** | **Prima di scrivere i contenuti definitivi dell'Atto IV** (e idealmente dell'Atto III) | Approvazione di N-01, N-02, N-03, N-04, N-06, N-14 (almeno come verità *interna* del Writer's Bible, mai mostrata per intero) |
 | **G-N4** | Prima dell'Atto V | N-05, N-12, N-13 |
 | **G-N5** | Prima del finale | N-07, N-08, N-09 |
 
@@ -228,7 +228,7 @@ Il giocatore **non arriva mai a una certezza**, arriva a **una posizione**.
 
 ### 4.4 Ritmo informativo
 
-Obiettivo di design: ≈1 nuovo frammento significativo ogni 5–8 minuti di esplorazione [B-09], ≈1 domanda *nuova* ogni 2–3 risposte parziali.
+Obiettivo di design **in media sulla regione, non per ogni spedizione**: ≈1 nuovo frammento significativo ogni 5–8 minuti di esplorazione [B-09], ≈1 domanda *nuova* ogni 2–3 risposte parziali.
 
 ---
 
@@ -240,7 +240,7 @@ Obiettivo di design: ≈1 nuovo frammento significativo ogni 5–8 minuti di esp
 2. **Il documento è un oggetto con voce.** Ha autore, scopo, linguaggio, errori.
 3. **Niente info-dump.** Max 150 parole per documento; i testi lunghi sono spezzati in frammenti recuperabili in ordine libero.
 4. **Ogni luogo ha una storia leggibile in 10 secondi** (cosa è successo qui) e una in 2 minuti (cosa significa).
-5. **Poco dialogo, nessuna cutscene lunga** [C-07]. Nessun NPC vivo in scena [P-26]; le «voci» sono radio, registrazioni (testuali), terminali, messaggi.
+5. **Poco dialogo, nessuna cutscene lunga** [C-07]. Nessun NPC vivo o dialogante in scena **fino a G-N3** [P-26, ratifica richiesta]; le «voci» sono radio, registrazioni (testuali), terminali, messaggi. Il vincolo non decide il destino dei membri (N-04) né esclude figure ambigue.
 
 ### 5.2 Tipologie di documenti
 
@@ -309,8 +309,8 @@ Le minacce **sembrano inizialmente biologiche** (creature, mutazioni, ecosistemi
 | **1** | Crosta | Fauna e muffe: «piccoli problemi biologici» | Nulla è davvero fuori dalla norma (ma qualcosa è fuori posto) |
 | **2** | Cristalline | Creature reattive a luce/suono; fenomeni fisici | Il comportamento sembra *informato* |
 | **3** | Falda | Creature d'acqua; presenze fugaci | Cosa è creatura e cosa è percezione? |
-| **4** | Ecosistema | Organismi, tessuti integrati, figure deformate | Biologia che somiglia a progetto/memoria |
-| **5** | Zona sconosciuta | Apparati, presenze, repliche | Cos'è reale, cos'è ricordato, cos'è inteso? |
+| **4** | Ecosistema | Organismi, tessuti integrati, figure deformate | Biologia il cui rapporto con la miniera resta aperto (N-06) |
+| **5** | Zona sconosciuta | Apparati, presenze ambigue | Cos'è reale, cos'è ricordato, cos'è inteso? |
 
 ### 6.3 Contratto di leggibilità (applicato a ogni creatura)
 
@@ -330,7 +330,7 @@ Silhouette riconoscibile · firma sonora unica · telegraph ≥0,5 s · debolezz
 | **Pallido** | 3 | Cieco, caccia il rumore | Tensione silenziosa | Silenzio, trappole |
 | **Figura sommersa** | 3 | Immobile, ambigua (resto? presenza?) | Dubbio su chi sia stato | Non guardarla / guardarla |
 | **Tessuto vivo** | 4 | Si espande, sigilla, reagisce alla luce | Ambiente come organismo | Luce, tagli |
-| **Figura deformata** | 4 | Imita gesti di lavoro | Dubbio sulla spedizione (N-04) | Distrazione, evasione |
+| **Figura deformata** *(pattern non canonico [I-03])* | 4 | Imita gesti di lavoro | Dubbio sulla spedizione (N-04) | Distrazione, evasione |
 | **Nidiata** | 4 | Sciame piccolo | Pressione | Luce, aree strette |
 | **Presenza ambigua** | 4–5 | Ai margini della luce, non attaccabile | N-12 (aperto) | Non applicabile / osservare |
 | **Apparato attivo** | 5 | Struttura che reagisce | Ambiente come agente (N-05) | Studio del pattern |
@@ -342,7 +342,7 @@ Silhouette riconoscibile · firma sonora unica · telegraph ≥0,5 s · debolezz
 
 - **Progressive e irreversibili** [C-09] a livello di *mondo*: stati salvati nel delta (una stanza può infettarsi progressivamente: tessuto crescente, 3 fasi).
 - Le mutazioni **non** vengono mai usate come semplice decorazione: ogni stadio è una *informazione* (cosa cresce, dove, perché lì).
-- **Mutazioni del protagonista**: **da decidere** (Q-09). Proposta prudente: nessun malus meccanico permanente; solo segni narrativi/percettivi cosmetici coerenti con N-07.
+- **Mutazioni del protagonista**: **meccanica chiusa** (Q-09):  nessun malus meccanico permanente; solo segni narrativi/percettivi cosmetici coerenti con N-07.
 
 ---
 
@@ -415,7 +415,7 @@ Sintesi (dettagli in `TECHNICAL_DESIGN.md` §13): `ID · condizioni (flag, regio
 
 ### 8.3 Eventi iniziali (pattern per la vertical slice, non canone)
 
-Per la vertical slice (`DEVELOPMENT_ROADMAP.md` §3) servono: **1 evento horror** (suono + presenza ambigua) e **1 scoperta narrativa** (terminale/oggetto con contraddizione di tipo A o B). Dettagli in §12.
+Per la vertical slice (`DEVELOPMENT_ROADMAP.md` §5) servono: **1 evento horror** (suono + presenza ambigua) e **1 scoperta narrativa** (terminale/oggetto con contraddizione di tipo B, compatibile con ≥2 famiglie). Dettagli in §12.
 
 ### 8.4 Eventi persistenti
 
@@ -429,8 +429,8 @@ Le mutazioni, le strutture attivate e le creature uniche eliminate sono *eventi 
 
 | Livello | Struttura |
 |---|---|
-| **Sessione (10–25 min)** | Almeno 1 scoperta, 1 tensione, 1 respiro |
-| **Spedizione (15–30 min)** | Orientamento → progressione → incontro → scoperta → rientro |
+| **Sessione (10–25 min)** | Almeno una *fonte di interesse* (scoperta, presagio o inquietudine), un momento di tensione, un respiro. **Non** è obbligatoria una scoperta significativa: alcune esplorazioni lasciano solo incertezza e anticipazione |
+| **Spedizione (15–30 min)** | Orientamento → progressione → incontro → fonte di interesse (scoperta, presagio o sola inquietudine) → rientro |
 | **Regione (3–7 h)** | Arrivo (curiosità) → deriva (inquietudine) → set piece → decompressione → rilancio |
 | **Campagna (20–30 h)** | Quiete → inquietudine → orrore → vertigine → scelta |
 
@@ -456,7 +456,7 @@ Base, stazioni, ambienti quieti: *luoghi di comprensione*. In base, la narrazion
 
 ### 9.5 Ritmo del progresso
 
-Il giocatore non dovrebbe attendere più di ≈20 minuti senza una scoperta narrativa, né più di ≈90 minuti senza una svolta di struttura (nuovo strumento, nuova area, nuovo evento). Misurato in playtest.
+Un tratto di gioco senza alcuna fonte di interesse (scoperta, presagio, inquietudine, anticipazione) non dovrebbe superare ≈15 minuti; i tratti di sola inquietudine sono ammessi e voluti. Non dovrebbero passare più di ≈90 minuti senza una svolta di struttura (nuovo strumento, nuova area, nuovo evento). Misurato in playtest.
 
 ---
 
@@ -470,7 +470,7 @@ Il giocatore non dovrebbe attendere più di ≈20 minuti senza una scoperta narr
 4. **Documenti**: assegnati a **slot di documento** del tipo corretto (terminale, appunto, ecc.) *deterministicamente* da seed + budget (il set di documenti di una regione è fisso; la loro *posizione* varia, non il loro numero né il loro contenuto).
 5. **Eventi di tensione**: guidati dal direttore, non dal PCG; non possono consumare né anticipare un beat.
 6. **Test**: per ogni seed validato, la **simulazione di progressione** deve raggiungere tutti i beat M e il numero atteso di documenti (≥95% dei documenti raggiungibili senza strumenti opzionali).
-7. **Rigiocabilità narrativa**: lo stesso seed produce lo stesso mondo; seed diversi producono **geografie diverse con la stessa storia**. La storia non cambia con il seed (Q-20: «varianti di racconto» eventuali solo post-lancio).
+7. **Rigiocabilità narrativa**: lo stesso seed produce lo stesso mondo; seed diversi producono **geografie diverse con la stessa storia**. La storia non cambia con il seed (Q-20 chiusa: nessuna variante narrativa legata al seed; Q-16: il seed è solo tecnico).
 
 **Rischio** [R-03]: un generatore che sposta troppo i beat può spezzare il ritmo. Mitigazione: *finestre di posizionamento* ristrette per i beat M (±1 nodo), validazione e test.
 
@@ -503,7 +503,7 @@ Dopo il finale il giocatore **torna alla miniera** in esplorazione libera. Strut
 
 ## 12. Contenuti per la Vertical Slice (pattern, non canone)
 
-La slice deve dimostrare qualità narrativa con un impegno minimo (vedi `DEVELOPMENT_ROADMAP.md` §3).
+La slice deve dimostrare qualità narrativa con un impegno minimo (vedi `DEVELOPMENT_ROADMAP.md` §5).
 
 | Elemento | Pattern proposto | Vincoli |
 |---|---|---|
@@ -524,8 +524,8 @@ La slice deve dimostrare qualità narrativa con un impegno minimo (vedi `DEVELOP
 3. **Mai spiegare** ciò che l'ambiente ha già mostrato.
 4. Mai usare la parola «anomalia» come spiegazione: è un'etichetta usata dai personaggi, non un concetto del gioco.
 5. **Evitare cliché lovecraftiani** (nomi antichi, grimori); privilegiare la dimensione tecnica e quotidiana.
-6. Le **lingue**: testi in chiavi di localizzazione (`TECHNICAL_DESIGN.md` §5, [P-34]); lingua primaria da definire (Q-05).
-7. I **personaggi** della spedizione (nomi, ruoli, relazioni) saranno definiti nel Writer's Bible *dopo* G-N1; il protagonista non ha nome/genere assunti (Q-02).
+6. Le **lingue**: testi in chiavi di localizzazione (`TECHNICAL_DESIGN.md` §5, [P-34]); italiano come lingua primaria, inglese previsto (Q-05).
+7. **Protagonista**: nessun nome né genere canonici (Q-02); nei **testi di gioco** si evitano gli accordi di genere; il maschile grammaticale dei documenti di design («il Tecnico», «il protagonista») è un generico non canonico. Segnaposto («il Tecnico», «il Sito», «la Spedizione») non canonici fino a G-N1 (Q-03). I **personaggi** della spedizione (nomi, ruoli, relazioni) saranno definiti nel Writer's Bible *dopo* G-N1; il protagonista non ha nome/genere assunti (Q-02).
 
 ---
 
@@ -533,7 +533,7 @@ La slice deve dimostrare qualità narrativa con un impegno minimo (vedi `DEVELOP
 
 - **Raggiungibilità**: tutti i beat M sono raggiungibili in tutti i seed validati (test automatico).
 - **Compatibilità**: ogni documento passa il test di compatibilità (§2.3) prima del Gate di verità.
-- **Ritmo**: in playtest, intervallo mediano tra scoperte ≤10 minuti; nessun segmento >20 minuti senza nulla da leggere/scoprire.
+- **Ritmo**: in playtest, intervallo mediano tra fonti di interesse ≤10 minuti; nessun segmento >15 minuti senza scoperta, presagio o inquietudine. Le spedizioni «di sola inquietudine» sono accettabili purché non siano più di due consecutive.
 - **Dubbio**: ≥70% dei playtester a fine slice formula ≥2 ipotesi *diverse* sulla spedizione.
 - **Funzione del gore**: 100% delle scene L4/L5 supera il test di funzione (§7.3).
 - **Indipendenza dallo zaino**: nessun contenuto narrativo essenziale richiede il recupero di uno zaino.

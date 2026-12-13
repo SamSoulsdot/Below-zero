@@ -1,47 +1,50 @@
 # BELOW ZERO — Documentazione di pre-produzione
 
-Versione 0.1. **Nessun codice e nessun progetto Godot in questa fase** [C-35].
+**Versione 0.2 — baseline (2026-12-13).** Nessun codice e nessun progetto Godot in questa fase [C-35]; non verranno creati finché il proprietario non approva l'inizio di M0. Nessuno spike o test tecnico è stato eseguito: ogni misura è «Da verificare» [T-01…T-17]. Le operazioni remote richiedono l'approvazione del proprietario [C-38].
 
 ## Documenti
 
 | File | Contenuto |
 |---|---|
+| [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) | **Fonte unica di verità.** Registro di tutti gli ID con stato, motivazione, impatto, dipendenze, verifica e data: C-01…C-38, P-01…P-43, I-01…I-06, B-01…B-20, N-01…N-15, T-01…T-17, R-01…R-22, D-01…D-10, Q-01…Q-23, CX-01…CX-28 |
 | [`GDD.md`](GDD.md) | Visione, pilastri, loop, 27 sistemi (descrizione · comportamento · interazioni · priorità · criteri di accettazione), bilanciamento, accessibilità, contenuti |
 | [`NARRATIVE_DESIGN.md`](NARRATIVE_DESIGN.md) | Struttura del mistero **senza verità definita**, atti e beat, rivelazioni, documenti, creature, body horror, horror psicologico, ritmo, finale e post-game |
-| [`TECHNICAL_DESIGN.md`](TECHNICAL_DESIGN.md) | Architettura Godot 4/GDScript: scene, generazione deterministica (World Plan + chunk), persistenza a delta, scavo, luce, IA, eventi, mappa, input, salvataggi, Android |
-| [`ART_DIRECTION.md`](ART_DIRECTION.md) | Linguaggio visivo, palette semantica, pixel density, asset modulari, luce, animazioni, creature, HUD, pipeline originale |
-| [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md) | Spike M0, **vertical slice**, MVP, milestone, dipendenze, rischi, gate, test di qualità, Piano B |
-| [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) | **Registro di tutti gli ID**: confermati, proposte, ipotesi, parametri, slot narrativi, verifiche tecniche, rischi, domande al committente, contraddizioni |
+| [`TECHNICAL_DESIGN.md`](TECHNICAL_DESIGN.md) | Architettura Godot 4/GDScript: scene, generazione deterministica (World Plan + chunk), persistenza a delta, scavo, luce, IA, eventi, mappa, input, salvataggi, Android; modello operativo e ambiente di verifica (§23) |
+| [`ART_DIRECTION.md`](ART_DIRECTION.md) | Linguaggio visivo, palette semantica, risoluzione derivata, asset modulari, luce, animazioni, creature, HUD, pipeline «pixel art come codice» (subordinata a Q-21) |
+| [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md) | Modello operativo e stime in sessioni (I-06), Fase 0 e spike M0 con criteri misurabili, prototipi, **vertical slice**, MVP, milestone, gate G0–G9, rischi, Piano B |
 
-## Convenzione dei tag (valida in tutti i documenti)
+Configurazione di lavoro (alla radice): `CLAUDE.md`, `.claude/agents/` (implementation, qa-reviewer, documentation-auditor), `.claude/rules/`, `.claude/settings.json`. Controlli automatici: `python3 tools/check_docs.py`.
 
-`[C-nn]` confermato · `[P-nn]` proposta da approvare · `[I-nn]` ipotesi di lavoro · `[N-nn]` slot narrativo non definito · `[B-nn]` da bilanciare · `[T-nn]` da verificare · `[R-nn]` rischio · `[Q-nn]` domanda aperta.
-Una decisione vive **solo** nel registro; gli altri documenti citano l'ID.
+## Convenzione dei tag
 
-## Controllo qualità finale (esito)
+`[C-nn]` confermato · `[P-nn]` scelta di progetto con stato nel registro (§2) · `[I-nn]` ipotesi · `[N-nn]` slot narrativo **non definito** · `[B-nn]` da bilanciare · `[T-nn]` da verificare · `[R-nn]` rischio · `[D-nn]` dipendenza · `[Q-nn]` domanda · `[CX-nn]` contraddizione.
+Una decisione vive **solo** nel registro; gli altri documenti citano l'ID. In caso di conflitto prevale il registro.
 
-| Verifica | Esito |
+## Esito della baseline v0.2
+
+| Voce | Esito |
 |---|---|
-| Tutti gli ID citati nei documenti sono definiti nel registro | Verificato con script (0 ID orfani) |
-| Contraddizioni del concept individuate e trattate | 24 (`OPEN_QUESTIONS.md` §9) |
-| La verità sull'anomalia/segnale/evento iniziale è lasciata aperta | Sì: 15 slot N, nessuno assegnato; esempi marcati «non canone» |
-| Gameplay loop centrato su narrazione/esplorazione | Sì: il loop è guidato dalla domanda (Archivio → Piste → spedizione); il costo della morte è il recupero, non la perdita di progressione |
-| Generazione che non rompe il ritmo narrativo | Sì, per progetto: beat ancorati a moduli autoriali nel World Plan, validati con simulazione di progressione |
-| Contenuti principali raggiungibili | Garantito da validatore (regola dell'antecedente, dei permanenti, del ritorno) — **da dimostrare in M0/M1** |
-| Sistemi eccessivamente complessi | Tagliati: niente fisica sul terreno, niente fluidi, niente behavior tree/ECS; commercio e Bacheca ipotesi a priorità F |
-| Fattibilità Android | Plausibile ma **non provata**: 9 spike in M0 prima di qualsiasi sviluppo |
-| Vertical slice rappresentativa | Sì: copre i 3 rischi maggiori (tecnico, di design, di identità) |
+| Proposte P-01…P-43 | 43 con stato: Approvato 14 · Approvato con modifiche 24 · Richiede decisione del proprietario 2 (P-26, P-40) · Rinviato a verifica tecnica 3 (P-02, P-08, P-09) · Respinto 0 in blocco (respinti singoli elementi, vedi registro §2) |
+| Approvazioni | Prese dal responsabile tecnico nell'ambito della delega [C-36]; ratifica del proprietario richiesta per P-26, P-33, P-37 e P-40, consigliata per P-13, P-17, P-27 |
+| Domande Q-01…Q-23 | Chiuse 9 (Q-01, Q-11, Q-12, Q-15…Q-20); parzialmente chiuse Q-09, Q-10; assorbita Q-04 in N-02; baseline adottata o proposta Q-05, Q-06, Q-07, Q-13; aperte non bloccanti Q-02, Q-03, Q-08; rinviata Q-14; **nuove Q-21, Q-22, Q-23** |
+| Contraddizioni CX-01…CX-28 | Tutte rivalutate; attive o con riserva: CX-07, 18, 19, 20, 24, 25, 27; le altre nell'archivio storico (registro §9) |
+| Slot narrativi N-01…N-15 | **Tutti non definiti.** Gli esempi nei documenti sono pattern non canonici |
+| Verifiche tecniche | **Nessuna eseguita.** Godot e adb risultano assenti nel container (osservazione preliminare, T-16); misure su dispositivo dipendono dal proprietario (T-17, D-09) |
+| Stime | In sessioni di lavoro di un operatore AI singolo, ≈500–850 sessioni; da ricalibrare a G3 e dopo la slice |
 
-## Rischi principali
+## Decisioni del proprietario ancora aperte (non bloccanti il lavoro documentale)
 
-1. **R-01 Volume dei contenuti** (20–30 h, 5 regioni) rispetto al team: da ricalibrare dopo la slice e l'MVP.
-2. **R-04/R-05 Prestazioni Android** di luce e generazione in GDScript.
-3. **R-02/R-03 Coerenza narrativa** senza verità approvata + generazione procedurale.
-4. **R-17 Orientamento** senza navigatore.
-5. **R-18/R-11 Determinismo e compatibilità dei salvataggi** tra versioni.
+1. **Q-21** — il codice-che-genera-pixel-art dell'operatore AI conta come «asset originale» (C-28)? Necessaria **prima di M1**.
+2. **Q-22 / Q-23** — dispositivo fisico e cadenza di test; titolarità di account Play, keystore e operazioni remote.
+3. **Q-02, Q-03, Q-08** e gli slot **N-01…N-15** ai rispettivi gate narrativi; conferme commerciali Q-05, Q-07.
+4. **Approvazione per avviare M0** (creazione del progetto Godot) e per ogni push o PR [C-38].
+
+## Rischi principali (tutti aperti)
+
+R-01 volume dei contenuti · R-04/R-05 prestazioni Android di luce e generazione · R-02/R-03 coerenza narrativa senza verità approvata · R-19 collo di bottiglia del proprietario · R-20 qualità degli asset prodotti dall'operatore AI · R-22 impossibilità di eseguire Godot/Android nel container.
 
 ## Prossimo passo consigliato
 
-1. Rispondere alle domande **Q-01, Q-05, Q-13** (team, lingue, dispositivo di riferimento) e approvare o respingere le proposte critiche **P-01, P-03, P-04, P-11, P-12, P-13**.
-2. Avviare **M0** (spike S1–S9 su dispositivo reale) e la **Writer's Bible v0** (gate G-N1).
-3. Procedere alla **vertical slice** solo dopo il Gate G0.
+1. Il proprietario risponde a **Q-21** e **Q-22** e approva (o modifica) la baseline v0.2.
+2. Avvio di **Fase 0 / M0**: installare l'ambiente di verifica (T-16), scrivere i report degli spike S0–S10 in `docs/spikes/` solo dopo esecuzione reale.
+3. **Writer's Bible v0** (gate G-N1) in parallelo; vertical slice solo dopo il Gate G0.

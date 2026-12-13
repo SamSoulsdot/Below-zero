@@ -1,6 +1,6 @@
 # BELOW ZERO — Technical Design (Godot 4 / GDScript)
 
-> Versione 0.1 — pre-produzione.
+> Versione 0.2 — baseline (2026-12-13). Le decisioni sono tracciate in `OPEN_QUESTIONS.md`; il tag `[P-nn]` indica una scelta di progetto con stato di valutazione nel registro (non più «proposta non esaminata»).
 > **Nessun codice di produzione è definito qui**: solo architettura, strutture dati, interfacce e algoritmi in forma di schizzo. Nessun progetto Godot viene creato in questa fase.
 > Legenda: **[C-nn]** confermato · **[P-nn]** proposta · **[T-nn]** da verificare con uno *spike* tecnico · **[B-nn]** da bilanciare. Registro in `OPEN_QUESTIONS.md`.
 
@@ -24,7 +24,9 @@ Godot 4, GDScript, Android, portrait, offline [C-01][C-02]; 2D top-down inclinat
 
 | Voce | Target proposto |
 |---|---|
-| Dispositivo di riferimento (basso/medio) | Android 2020-class, ≈3 GB RAM, GPU Mali-G52 / Adreno 610 (Q-13) |
+| **Requisiti minimi** (provvisori, Q-13) | Android 8+ (API 26, da confermare in T-14), arm64, ≈3 GB RAM, GPU classe Mali-G52 / Adreno 610 |
+| **Dispositivo di riferimento per i test** | Un dispositivo di quella classe, **da indicare dal proprietario** (Q-22); finché non è noto le misure sono dichiarate «non eseguite» |
+| **Consigliati** | ≈6 GB RAM, GPU classe Adreno 619 / Mali-G77 o superiore |
 | Frame rate | 60 fps target; modalità risparmio 30 fps |
 | RAM (PSS) | ≤450 MB a regime, picco ≤600 MB |
 | Texture (VRAM) | ≤150 MB |
@@ -125,7 +127,7 @@ Main (Node)
 └── Overlay (CanvasLayer)        ← transizioni, fade, avvisi
 ```
 
-- Il **mondo** è renderizzato in un `SubViewport` a risoluzione logica ridotta (larghezza 240–320 px, scala intera `k = floor(larghezza_fisica / 270)`, altezza che riempie lo schermo) per prestazioni e nitidezza pixel art.
+- Il **mondo** è renderizzato in un `SubViewport` a risoluzione logica ridotta con **scala intera `k`**; la larghezza logica è **derivata** (`W_log = floor(W_fisica / k)`, `k` scelto in modo che `W_log` cada in 240–320 px), l'altezza è `floor(H_fisica / k)` con un tetto; l'eventuale eccedenza (<k pixel fisici) è assorbita da bordo o sfondo. Dettagli e analisi in §3.6.
 - **UI nativa**: font e controlli in risoluzione fisica con scaling per densità (dp), garantendo target tattili ≥48 dp. Il pixel art della UI è scalato a multipli interi.
 - Gestione di notch, safe area, aspect ratio estremi (19,5:9 – 21:9), tablet in portrait, pieghevoli: spike [T-06].
 
@@ -163,6 +165,22 @@ La base è una **scena autoriale** (non procedurale) a risoluzione/scala identic
 ### 3.5 UI
 
 `HUD` (Control), `InventoryScreen`, `MapScreen`, `ArchiveScreen`, `PrepScreen`, `LabScreen`, `WorkbenchScreen`, `SettingsScreen`, `DeathOverlay`. Tutte caricate on-demand; HUD sempre presente in spedizione.
+
+### 3.6 Analisi di fattibilità di P-01 (risoluzione e leggibilità mobile)
+
+| Larghezza fisica | `k` | `W_log` | Altezza tipica | Tile 16 px in mm* | Note |
+|---|---|---|---|---|---|
+| 720 | 3 | 240 | 1600 → 533 | ≈2,9 | Minimo accettabile: verificare leggibilità |
+| 1080 | 4 | 270 | 2400 → 600 | ≈3,9 | Caso di riferimento |
+| 1080 (2340) | 4 | 270 | 585 | ≈3,9 | |
+| 1440 | 5 | 288 | 3200 → 640 | ≈3,9 | Regola: `k` minimo con `W_log ≤ 320` (qui k=5; k=6 darebbe 240) |
+| 1200 (tablet portrait 1920) | 4 | 300 | 480 | ≈5,5 | Tablet: più spazio, nessun ingrandimento |
+
+\* stima su densità tipiche; **da misurare** su schermi reali (T-06).
+
+- **Rischi**: personaggio troppo piccolo a 720 px; rapporti di aspetto molto allungati; notch/safe area. **Mitigazioni**: tetto all'altezza logica, UI nativa separata (target ≥48 dp), tile/protagonista congelati solo dopo S9 (P-02).
+- **Test di accettazione (S6/S9)**: pareti, passaggi e pericoli distinguibili a 3 celle su ≥3 formati e a 3 luminosità; nessun mixel durante il movimento; HUD fuori da notch e barre.
+- **Esito**: P-01 approvato con modifiche; i numeri restano provvisori fino a G0.
 
 ---
 
@@ -238,7 +256,7 @@ ID stringa stabili `snake_case`; mai riutilizzati. Un `content_version` globale 
 Un modulo è una **scena editor** con uno o più `TileMapLayer` e **marker** (`Marker2D` con tipo: `port`, `doc_slot`, `spawn_creature`, `loot`, `light`, `anchor`, `hazard`). In fase di build viene **compilato** in un formato compatto (`PackedInt32Array` per celle, lista di marker) per lo stamping a runtime senza istanziare nodi. Regole [P-31]: dimensione ≤32×32 (set piece multi-chunk fino a 64×64); **specchiatura orizzontale** consentita, **nessuna rotazione** (il 3/4 e l'illuminazione non reggono rotazioni).
 
 ### 5.4 Localizzazione [P-34]
-Tutti i testi sono chiavi (`tr()` / CSV o PO di Godot); lingua primaria da definire (Q-05). I documenti lunghi stanno in file di testo per chiave, non nel codice.
+Tutti i testi sono chiavi (`tr()` / CSV o PO di Godot); italiano come lingua primaria di scrittura, inglese come localizzazione prevista (Q-05, conferma commerciale aperta); UI con +30% di spazio per l'espansione del testo. I documenti lunghi stanno in file di testo per chiave, non nel codice.
 
 ---
 
@@ -281,7 +299,7 @@ SEED ─► WorldPlan ─► validazione ─► FREEZE   (plan, coord chunk) ─
 4. **Grafo**: Delaunay semplificato/MST + archi extra per cicli (obiettivo: 25–35% di archi non-ponte), connettori verticali (rampe, scale, pozzi, ascensori) tra livelli.
 5. **Gating**: assegnazione di ostacoli (§GDD 5.18) con **regola dell'antecedente** e **dei permanenti**.
 6. **Risorse e POI**: giacimenti, depositi, documenti nei loro slot, creature, pericoli (budget per area).
-7. **Validazione** (§6.5). Se fallisce → `attempt += 1` (deterministico) fino a N=20; se tutti falliscono è un *bug* del generatore (log + fallback a plan statico di emergenza).
+7. **Validazione** (§6.5). Se fallisce → `attempt += 1` (deterministico) fino a N=20 (limite tecnico; criterio di accettazione ≥99% entro 10, S10); se tutti falliscono è un *bug* del generatore (log + fallback a plan statico di emergenza).
 
 ### 6.4 Generazione dei chunk (Fase B)
 
@@ -297,7 +315,7 @@ Input: `(level, cx, cy)`. Output: `ChunkData`. Passi:
 8. **Validazione locale**: porte/connettori del plan aperti e collegati al centro del nodo (flood-fill nel chunk); eventuale *riparazione deterministica* (scavo di corridoi minimi).
 9. **Output**: `ChunkData` (array piatti, §7.2) + lista di entità iniziali (spawn point).
 
-**Costo atteso**: ~1024 celle × (CA 2 iterazioni × 9 vicini) ≈ 20–50k operazioni → **in thread secondario**; budget ≤50 ms [T-04].
+**Costo atteso**: ~1024 celle × (CA 2 iterazioni × 9 vicini) ≈ 20–50k operazioni → **worker thread oppure single-thread a tempo spalmato** (la seconda modalità è requisito, il worker un'ottimizzazione [P-05]); budget ≤50 ms [T-04].
 
 ### 6.5 Validazione
 
@@ -306,7 +324,9 @@ Input: `(level, cx, cy)`. Output: `ChunkData`. Passi:
 - **Simulazione di progressione**: stato = `(capacità, flag)`; espande archi con `gate ⊆ capacità`; le capacità si ottengono in nodi/ricette dichiarati. Verifica: tutti i beat M raggiungibili; ordine parziale rispettato; **nessuno stato morto** (da ogni stato raggiunto è possibile tornare a una stazione).
 - **Regola del ritorno** per ogni arco unidirezionale.
 - **Alternative**: tra regioni consecutive ≥1 ciclo; per ogni gate non essenziale, via alternativa.
-- **Budget risorse**: Σ materiale ≥150% del fabbisogno (con moltiplicatore ridotto).
+- **Budget risorse**: Σ materiale ≥150% del fabbisogno (verificato anche con il moltiplicatore minimo ×0,7).
+- **Sommersione** [P-21]: il costo della sommersione continua massima di ogni passaggio, calcolato con consumo di attrezzatura **e lampada** al moltiplicatore peggiore (×1,4), non supera il 60% (provvisorio, da bilanciare con B-05) dell'Energia disponibile **alla soglia d'ingresso** (B-05), così che chi entra al minimo consentito abbia sempre margine; ogni passaggio lungo ha sacche d'aria.
+- **Evasione** [P-41]: ogni incontro/set piece obbligatorio sul percorso ha un'annotazione di via di evasione.
 - **Budget narrativo**: documenti/scene/beat nei numeri attesi; distribuzione temporale (≥1 elemento ogni ≈2 chunk del percorso critico).
 - **Metrica del ritmo**: lunghezza del percorso critico tra beat consecutivi entro finestre (evita sezioni vuote o troppo dense).
 
@@ -318,14 +338,17 @@ Input: `(level, cx, cy)`. Output: `ChunkData`. Passi:
 Archi `hidden` (richiedono scoperta: scanner, indizio ambientale, scavo mirato) e archi *alternativi* sono inseriti dal plan; non sono mai gli unici archi del percorso critico.
 
 ### 6.7 Stanze mutevoli e mutazioni [P-24]
-Un nodo/modulo può avere **stati alternativi** (variante di modulo + parametri): lo stato attuale è un valore nel delta (`room_state[node_id]`). La transizione di stato avviene per beat o per condizione, **mai** mentre il giocatore guarda la cella interessata; il plan valida che *ogni stato* mantenga raggiungibilità e regola del ritorno.
+Un **modulo autoriale** può avere fino a **2 stati alternativi** (variante di modulo + parametri; mai geometria procedurale libera): lo stato attuale è un valore nel delta (`room_state[node_id]`). La transizione di stato avviene per beat o per condizione, **mai** mentre il giocatore guarda la cella interessata; il plan valida che *ogni stato* mantenga raggiungibilità e regola del ritorno.
 
 ### 6.8 Transizioni tra regioni
 Ogni chunk ha pesi di regione `w[r]` interpolati nelle fasce di transizione; i parametri (tile, rumore, densità, ambient) sono miscelati tramite scelta pesata *deterministica* per cella (hash), non interpolazione continua.
 
 ### 6.9 Versionamento della generazione [T-03]
-- `gen_version` salvato nella partita. Il codice conserva le **vecchie versioni** dell'algoritmo solo finché esistono partite che le usano **oppure** si impone la regola: *una modifica agli algoritmi di generazione che altera l'output richiede incrementare `gen_version`; le partite esistenti restano su una copia congelata dei dati del loro plan; i chunk **non ancora visitati** possono usare la versione corrente solo se la differenza è provatamente locale*. Strategia raccomandata: **i chunk visitati vengono «congelati»** (snapshot base salvato compresso) *oppure* si limita il cambio di generazione alle patch maggiori con avviso di compatibilità. Decisione in Q-19 e [T-03].
-- Per l'MVP: nessuna modifica della generazione dopo il rilascio senza versione.
+- **Strategia versionata [Q-19, chiusa]**: il salvataggio registra `save_version`, `gen_version`, `content_version` e il **plan congelato**.
+- Dopo la 1.0 `gen_version` è **immutabile**: una modifica che altera l'output richiede una nuova `gen_version`; il generatore precedente resta nel repository (`world/gen/v{N}/`) con i test golden e continua a servire le campagne esistenti; la nuova versione si applica a nuove campagne.
+- Salvataggi **alpha/beta non garantiti** compatibili (avviso esplicito).
+- Contenuti aggiunti dopo il rilascio non entrano in campagne esistenti, salvo **slot riservati** previsti nel plan.
+- Il determinismo cross-device è da dimostrare con S4 (T-03).
 
 ### 6.10 Cosa NON fa la generazione
 Non decide i beat narrativi, non cambia con la difficoltà [P-18], non dipende dal tempo, dal dispositivo né dall'ordine di visita.
@@ -360,7 +383,7 @@ REQUESTED → GENERATING (thread) → READY(data) → APPLYING_DELTA → BUILDIN
 ACTIVE → (lontano) → UNLOADING → (view al pool, data in LRU cache) → EVICTED
 ```
 
-- **Generazione** in `WorkerThreadPool` (task per chunk); `ChunkData` è `RefCounted` senza nodi: thread-safe [T-11].
+- **Generazione** in `WorkerThreadPool` (task per chunk) **se S3 lo giustifica**, altrimenti single-thread a tempo spalmato [P-05]; `ChunkData` è `RefCounted` senza nodi: thread-safe [T-11].
 - **Costruzione della vista** sul thread principale, **spalmata** (es. 128–256 `set_cell` per frame) per evitare hitch [T-01]; priorità ai chunk nella direzione di movimento.
 - **Pool** di `ChunkView` (≈12–16) riutilizzati.
 - **LRU** di `ChunkData` recenti (≈25) per ritorni rapidi; i delta restano in `DeltaStore` (in RAM per i livelli visitati, flush su disco in autosave).
@@ -372,6 +395,15 @@ ACTIVE → (lontano) → UNLOADING → (view al pool, data in LRU cache) → EVI
 
 ### 7.5 Aggiornamenti dinamici
 Scavo/crollo modificano ≤9 celle: aggiornamento puntuale di dati, delta, vista (autotile dei vicini), occluder luce, navigazione AI. Nessuna ricostruzione di chunk intero.
+
+### 7.6 Continuità verticale dei livelli [P-03]
+
+- **Coordinate comuni**: ogni cella è `(x, y, z)`. Il plan garantisce che un connettore verticale occupi la stessa `(x, y)` su `z` e `z±1` (test automatico per ogni seed).
+- **Precarico dei dati adiacenti**: entro 1 chunk da un connettore, il manager genera **solo `ChunkData`** (non viste) del chunk corrispondente sul livello adiacente, in modo che rampe e scale siano senza attesa e `level_changed` costi ≤0,6 s.
+- **Cambio di livello**: scarica le viste del livello lasciato, mantiene i dati in LRU, attiva il nuovo set 3×3; il giocatore mantiene `(x, y)`.
+- **Pozzi e vista**: nessun rendering simultaneo di due livelli. Un eventuale «affaccio» (anteprima scura del livello inferiore) è un'opzione futura (priorità O) da valutare in base a T-01/T-05.
+- **Mappa**: i livelli condividono lo stesso sistema di coordinate, quindi la sovrapposizione è esatta.
+- **Memoria**: costo extra stimato ≤2 chunk di dati per connettore vicino (≈16 KB); da misurare (T-05).
 
 ---
 
@@ -442,7 +474,7 @@ Ombre profonde, leggibilità, atmosfera, **compatibile con Android medio**, look
 ### 10.2 Architettura proposta (da validare con spike)
 1. `CanvasModulate` con colore ambientale molto scuro per regione.
 2. **Lampada**: `PointLight2D` con texture radiale a *bande* (pre-quantizzata), `shadow_enabled = true` **solo per la lampada del giocatore** (1 luce con ombra).
-3. **Occluder**: dal `TileSet` (occlusion layer) per celle solide; **radius limitato** (la lampada vede ≈10 celle). Optimizzazione: occluder semplificati; verifica del costo [T-02].
+3. **Occluder**: dal `TileSet` (occlusion layer) per celle solide; **radius limitato** (raggio di calcolo ≈10 celle; il raggio di gameplay è B-10). Optimizzazione: occluder semplificati; verifica del costo [T-02].
 4. **Altre luci** (razzi, cristalli, bioluminescenza, macchinari): `PointLight2D` **senza ombre**, max ≈6 attive in schermo, culling per distanza, pool.
 5. **Post-process** (shader su ColorRect nel viewport a bassa risoluzione, costo trascurabile): *quantizzazione della luminanza a 5–6 livelli + dither ordinato 4×4 (Bayer)*; vignette; aberrazione cromatica **solo** per eventi percettivi (controllati da accessibilità).
 6. **Tier di qualità** (Alta/Media/Bassa): Alta = ombre della lampada + luci multiple; Media = ombre disattivate (alone + maschera LOS); Bassa = luce a texture, luci max 3.
@@ -618,7 +650,7 @@ Scrittura su thread secondario dove possibile; **autosave a ≤150 ms di costo s
 Cambio livello · ingresso/uscita base · beat narrativo · morte · ogni ≈3 min di spedizione [B-18] · `NOTIFICATION_APPLICATION_PAUSED` / `FOCUS_OUT` / `WM_GO_BACK_REQUEST` · prima di operazioni rischiose (es. prima di una transizione di stanza mutevole).
 
 ### 16.4 Versioni e migrazioni
-`save_version`, `content_version`, `gen_version` nel meta. Catena di migrazioni `migrate_vN_to_vN+1` (test su salvataggi *golden*); rifiuto con messaggio chiaro per versioni future. Ogni release include almeno 3 salvataggi di test (inizio/metà/fine).
+`save_version`, `content_version`, `gen_version` nel meta. Catena di migrazioni `migrate_vN_to_vN+1` (test su salvataggi *golden*); rifiuto con messaggio chiaro per versioni future. Ogni release include almeno 3 salvataggi di test (inizio/metà/fine). I salvataggi alpha/beta non sono garantiti compatibili [P-28].
 
 ### 16.5 Console di salvataggio
 Azione importante nella base; crea un *checkpoint* (copia del salvataggio corrente) oltre a forzare l'autosave. Max 3 checkpoint per slot (rotazione).
@@ -673,7 +705,7 @@ Latenza audio di Godot su Android da misurare; configurare `audio/driver/output_
 Draw call < 150; luci attive in schermo ≤6 (1 con ombre); particelle ≤300.
 
 ### 18.3 Thread
-Generazione chunk e salvataggio su `WorkerThreadPool`; tutte le modifiche a nodi sul thread principale; comunicazione via code thread-safe [T-11]. Nessun accesso alle risorse del motore dai thread, salvo dati puri.
+Generazione chunk e salvataggio su `WorkerThreadPool` (ottimizzazione opzionale: la modalità single-thread a tempo spalmato è il requisito [P-05]); tutte le modifiche a nodi sul thread principale; comunicazione via code thread-safe [T-11]. Nessun accesso alle risorse del motore dai thread, salvo dati puri.
 
 ### 18.4 GDScript: regole di performance
 Array tipizzati (`PackedByteArray`, `PackedInt32Array`) per le celle; evitare `Dictionary`/`Array` generici nei percorsi caldi; niente allocazioni per frame (pool di oggetti per particelle, proiettili, effetti); caching dei riferimenti; segnali con parsimonia nei percorsi per frame. **Se la generazione in GDScript non rispetta il budget [T-04]**, il fallback è una piccola **GDExtension** per il solo carver (CA) — decisione da prendere dopo lo spike, non prima.
@@ -701,7 +733,7 @@ Gestione `NOTIFICATION_APPLICATION_PAUSED/RESUMED`; **back button** gestito (men
 
 ## 20. Test e debug
 
-### 20.1 Test automatici (framework: GUT o gdUnit4, [P-40])
+### 20.1 Test automatici (framework GdUnit4 o GUT, scelto in M0 [P-40])
 
 | Area | Test |
 |---|---|
@@ -730,11 +762,13 @@ Overlay (tre dita): fps, frame time, memoria, chunk (stati, tempi), seed, livell
 
 ### 20.6 Spike iniziali (prima della vertical slice)
 
+> **Nessuno spike è stato eseguito.** I criteri misurabili, il formato di report e la posizione dei risultati (`docs/spikes/`) sono in `DEVELOPMENT_ROADMAP.md` §3.
+
 | Spike | Domanda | Output |
 |---|---|---|
 | **S1 Rendering/chunk** | `TileMapLayer` con `set_cell` spalmato regge su device? (T-01) | Misure, scelta A/B |
 | **S2 Illuminazione** | Light2D con ombre + occluder regge? alternativa shadowcasting? (T-02) | Misure, scelta |
-| **S3 Generazione** | CA+corridoi in GDScript su worker thread: ms/chunk (T-04) | Misure, decisione GDExtension |
+| **S3 Generazione** | CA+corridoi in GDScript, single-thread spalmato vs worker thread: ms/chunk (T-04) | Misure, decisione GDExtension |
 | **S4 Determinismo** | Hash identici tra desktop e 2 device (T-03) | Report |
 | **S5 Input** | Joystick + azione con pollici: latenza e comfort (T-10) | Prototipo e test |
 | **S6 Risoluzione** | Scala intera su 6 formati schermo (T-06) | Configurazione |
@@ -743,7 +777,7 @@ Overlay (tre dita): fps, frame time, memoria, chunk (stati, tempi), seed, livell
 
 ## 21. Build ed export
 
-- Export Android (AAB per Play, APK per test); keystore gestito fuori repo; versione da `project.godot`; `arm64-v8a`; Gradle build personalizzato solo se serve (GDExtension).
+- Export Android (AAB per Play, APK per test); keystore gestito fuori repo e di titolarità del proprietario (Q-23); disponibilità di Godot/JDK/SDK nell'ambiente cloud da verificare (T-16); versione da `project.godot`; `arm64-v8a`; Gradle build personalizzato solo se serve (GDExtension).
 - Flag di feature: `debug_tools`, `cheats` esclusi dalle release (`OS.has_feature`).
 - Log persistente (`user://logs/`) con rotazione; esportazione manuale dal menu impostazioni (per bug report), senza rete.
 - Regole store: classificazione contenuti, dichiarazioni dati (nessun dato raccolto), privacy semplice (R-12, Q-14).
@@ -761,3 +795,12 @@ Overlay (tre dita): fps, frame time, memoria, chunk (stati, tempi), seed, livell
 - Niente editor di livelli personalizzato: si usa l'editor di Godot con script di validazione.
 - Niente caricamento dell'intera miniera; niente meccaniche gestionali.
 - Niente ottimizzazioni premature: ogni ottimizzazione deve nascere da una misura su dispositivo.
+
+---
+
+## 23. Modello operativo e ambiente di verifica
+
+- **Operatore**: Claude Code è l'unico operatore [C-36]. Le regole di orchestrazione dei modelli sono in `CLAUDE.md` e `.claude/`.
+- **Cosa si può verificare nel container (da confermare, T-16)**: lint, test unitari e di integrazione headless, validazione di seed, generazione massiva, controlli documentali. Osservato il 2026-12-13: `java`/`gradle` presenti, `godot`/`adb` assenti, download da `godot-builds` bloccato dal proxy.
+- **Cosa richiede un dispositivo fisico (T-17, D-09)**: frame time, memoria, termica, batteria, latenza input/audio, leggibilità. Procedura: l'operatore prepara una build di test che esporta un report (testo) con le misure; il proprietario la installa ed esegue lo scenario; i risultati sono salvati in `docs/spikes/` e **fino ad allora la misura è «non eseguita»**.
+- **Regola**: nessun test tecnico è dichiarato superato senza esecuzione reale e registrata.

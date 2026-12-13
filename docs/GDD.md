@@ -1,6 +1,6 @@
 # BELOW ZERO — Game Design Document
 
-> Versione 0.1 — pre-produzione. Documento di riferimento per il design.
+> Versione 0.2 — baseline (2026-12-13). Le decisioni sono tracciate in `OPEN_QUESTIONS.md`; il tag `[P-nn]` indica una scelta di progetto con stato di valutazione nel registro (non più «proposta non esaminata»). Documento di riferimento per il design.
 > Documenti correlati: `NARRATIVE_DESIGN.md`, `TECHNICAL_DESIGN.md`, `ART_DIRECTION.md`, `DEVELOPMENT_ROADMAP.md`, `OPEN_QUESTIONS.md` (registro di tutte le decisioni e gli ID citati qui).
 
 ---
@@ -12,13 +12,13 @@
 | Tag | Significato |
 |---|---|
 | **[C-nn]** | **Confermato**: requisito del concept originale. Non si rinegozia senza decisione esplicita. |
-| **[P-nn]** | **Proposta**: scelta progettuale fatta per colmare un vuoto del concept. Coerente con la visione ma **non approvata**. |
+| **[P-nn]** | **Scelta di progetto** introdotta per colmare un vuoto del concept. Lo **stato** (Approvato / con modifiche / Rinviato a verifica tecnica) e le eventuali verifiche sono nel registro `OPEN_QUESTIONS.md` §2. |
 | **[I-nn]** | **Ipotesi di lavoro**: strumento o assunzione provvisoria, da validare con test. |
 | **[N-nn]** | **Slot narrativo** volutamente non definito (vedi `NARRATIVE_DESIGN.md`). |
 | **[B-nn]** | **Parametro da bilanciare**: i valori numerici in questo documento sono punti di partenza, non decisioni. |
 | **[T-nn]** | **Verifica tecnica** necessaria (vedi `TECHNICAL_DESIGN.md`). |
 
-Tutti gli ID sono definiti in `OPEN_QUESTIONS.md`. **Ogni valore numerico non marcato [C] è provvisorio.**
+Tutti gli ID sono definiti in `OPEN_QUESTIONS.md`. **Ogni valore numerico non marcato [C] è provvisorio** fino ai playtest e agli spike (OPEN_QUESTIONS §4 e §6).
 
 ### 0.2 Priorità dei sistemi
 
@@ -44,7 +44,7 @@ Tutti gli ID sono definiti in `OPEN_QUESTIONS.md`. **Ogni valore numerico non ma
 
 ## 1. Visione del gioco
 
-**BELOW ZERO** è un'avventura narrativa horror-mystery per Android, in verticale, completamente offline. Il giocatore è un tecnico di attrezzature minerarie e scientifiche, rimasto isolato in una miniera sconfinata dopo che una spedizione ha perso ogni contatto con la superficie. Scavare è il modo per andare *oltre*: ogni galleria aperta è una domanda nuova, non una risorsa in più. [C-04][C-06]
+**BELOW ZERO** è un'avventura narrativa horror-mystery per Android, in verticale, completamente offline. Il giocatore è un tecnico di attrezzature minerarie e scientifiche, che resta senza contatti con la superficie in una miniera sconfinata dopo che la spedizione ha perso ogni contatto. Scavare è il modo per andare *oltre*: ogni galleria aperta è una domanda nuova, non una risorsa in più. [C-04][C-06]
 
 **Promessa al giocatore**: *«Scenderai più in profondità di quanto avresti dovuto, e non sarai sicuro di ciò che hai visto.»*
 
@@ -110,10 +110,10 @@ BASE: i campioni vengono analizzati → risultati parziali o contraddittori → 
 1. **Orientamento**: scegliere una direzione guidati da Piste, mappa, scanner e riferimenti ambientali (nessun navigatore) [C-25].
 2. **Progressione**: scavo/esplorazione con gestione di luce (Energia), peso e rumore.
 3. **Incontro**: un'area memorabile, un evento ambientale, una minaccia, un dilemma (proseguire/tornare).
-4. **Scoperta**: un documento, una scena, un campione, un passaggio nascosto.
+4. **Scoperta o presagio**: un documento, una scena, un campione, un passaggio nascosto, oppure soltanto un'inquietudine che anticipa ciò che verrà.
 5. **Decisione di rientro**: Energia/peso/salute/zaino pieno spingono al ritorno. Il rientro è sempre una *scelta leggibile*.
 
-**Ritmo garantito per spedizione** (vincolo di design, vedi `NARRATIVE_DESIGN.md` §9): almeno 1 scoperta significativa, 1 momento di tensione, 1 momento di respiro.
+**Ritmo per spedizione** (vedi `NARRATIVE_DESIGN.md` §9): ogni spedizione offre almeno una **fonte di interesse** (una scoperta, un presagio o soltanto inquietudine e anticipazione), con un momento di tensione e uno di respiro. **Non** si impone una scoperta significativa a ogni spedizione: alcune esplorazioni possono lasciare soltanto incertezza.
 
 ### 3.3 Loop di microgameplay (30–90 s)
 
@@ -131,7 +131,7 @@ Nessun timer di produzione, nessuna coda, nessun upkeep, nessuna manutenzione ob
 
 Rete di caverne interconnesse, **non** una sequenza di livelli indipendenti. Elementi obbligatori: gallerie e diramazioni, camere naturali, collegamenti speciali, pozzi verticali, passaggi nascosti, percorsi alternativi, punti di riferimento riconoscibili, aree memorabili.
 
-**Modello a livelli** [P-03]: il mondo è una pila di piani 2D (quote). I collegamenti verticali (rampe, scale, pozzi, ascensori) portano da un piano all'altro. Un solo livello è attivo/caricato alla volta; i livelli adiacenti compaiono solo in mappa.
+**Modello a livelli** [P-03]: il mondo è una pila di piani 2D (quote). I collegamenti verticali (rampe, scale, pozzi, ascensori) portano da un piano all'altro. Un solo livello è attivo/caricato alla volta; i livelli adiacenti compaiono solo in mappa. **Continuità** [P-03]: tutti i livelli condividono lo stesso spazio di coordinate (x, y, z); un connettore verticale ha la **stessa posizione (x, y)** sui due livelli, quindi un pozzo sbocca sempre sotto se stesso e la mappa sovrapposta è coerente. Per rampe, scale e pozzi i dati dei chunk del livello vicino sono precaricati, così il passaggio non ha attese percepibili.
 
 **Regioni e livelli indicativi** [B-14][B-16] (numero totale di livelli ~22–26, da validare):
 
@@ -247,7 +247,7 @@ Template per ogni sistema: **Descrizione · Comportamento · Interazioni · Prio
   - *Standard* (raccogliere, estrarre, scavare, leggere): tap o hold con anello di progresso.
   - *Importanti* (attivare strutture, aprire sigilli, azioni irreversibili o narrative, usare oggetti chiave): **hold lungo ≈0,6 s con anello e icona esplicita**, mai una pressione accidentale [C-23].
 - Se più azioni sono possibili, il pulsante principale esegue la prioritaria; un pulsante secondario compare solo quando serve (es. «Scansiona»).
-- Nessuna azione distruttiva o irreversibile con un solo tap involontario.
+- Nessuna azione distruttiva o irreversibile con un solo tap involontario. **Alternativa accessibile** al hold: tap + conferma esplicita (impostazione di accessibilità).
 
 **Interazioni.** Scavo, estrazione, inventario, Archivio, strutture, zaini, accessibilità (alternativa al hold).
 
@@ -339,7 +339,7 @@ Template per ogni sistema: **Descrizione · Comportamento · Interazioni · Prio
 - Ricarica gratuita e completa alla base; in spedizione con **celle energetiche** (consumabile, peso 0,8 kg) o punti di ricarica ambientali (limitati, narrativamente situati).
 - Soglie visibili: la lampada si attenua a 25% e 10%; segnali sonori leggibili.
 - **Mai a zero senza rete di sicurezza**: luce di emergenza [P-14].
-- Con 0 Energia i dispositivi sono spenti, **l'attrezzatura subacquea no** (soglia di sicurezza: segnalata con anticipo e con possibilità di risalita assistita: si attiva un ultimo respiro automatico che riporta in superficie vicina, [B-05]).
+- Con 0 Energia i dispositivi sono spenti. **Sott'acqua** [P-21]: l'attrezzatura richiede un'Energia minima per immergersi (≥25%, [B-05]), avvisa a 30/15/5%, e i passaggi sommersi hanno **sacche d'aria** garantite dal plan; a 0 Energia sommersi l'annegamento è graduale e telegrafato. Non esiste nessuna risalita automatica.
 
 **Interazioni.** Illuminazione, scanner, trivella, acqua, creature (luce), difficoltà «Consumo energia».
 
@@ -528,7 +528,7 @@ Tutti i pericoli sono **leggibili e prevenibili**. Ogni pericolo ha: segnale pre
 - **Marcatori personali**: 8 icone (pericolo, risorsa, sicuro, domanda, ecc.), max 100 totali [B-01]; creazione con pressione prolungata o dal pulsante «segna qui».
 - **Segni automatici**: zaini perduti, stazioni, strutture attivate, ascensori; **nessun segnale della strada da seguire**.
 - **Scanner geologico** (dispositivo, usa Energia): impulso (raggio 8–14 celle secondo livello) che rivela **cavità e anomalie non raggiunte** come «echi» sfumati; non traccia percorsi, non distingue sicurezza, può dare letture ambigue/instabili nelle zone anomale [N-07 compatibile]. Livello 3: sondaggio ±1 livello.
-- **Piste** [P-42]: dall'Archivio, indizi testuali con zone approssimate (nessun waypoint preciso).
+- **Piste** [P-42]: dall'Archivio, indizi testuali con zone approssimate (nessun waypoint preciso); **al massimo 8 attive**, compaiono solo dopo documenti letti, non sono un registro missioni.
 
 **Interazioni.** Esplorazione, narrazione (Piste), persistenza, UI, scanner/Energia, zaini.
 
@@ -548,6 +548,7 @@ Tutti i pericoli sono **leggibili e prevenibili**. Ogni pericolo ha: segnale pre
 - **Ascensori e piattaforme permanenti**: attivati (azione importante), ripristinabili dalla narrativa; costituiscono le **stazioni di calata** [P-13].
 - **Passaggi unidirezionali**: salti in pozzi, crolli, chiusure; sempre con **regola del ritorno** (§4.4): sbocco in area con ritorno o con modo di crearne uno.
 - **Sblocco progressivo** delle stazioni: ogni stazione attivata diventa punto di partenza/arrivo delle spedizioni successive.
+- **Rete di calata** [P-13]: le stazioni formano un **albero radicato nella base** (asse principale + stazioni satellite, ≈10–14 in tutto il gioco). Sono zone sicure (nessun pericolo né creatura), fisiche nel mondo, attivate da riparazioni/narrativa. Nessun teletrasporto libero e nessun consumabile di ritorno rapido in baseline.
 
 **Interazioni.** Generazione (plan e connettori), mappa, base, progressione, salvataggio (posizione), zaini.
 
@@ -736,7 +737,7 @@ Modulare. Dettaglio operativo:
 | **Vibrazioni** | Intensità/disattivazione |
 | **Particelle** | Qualità: Alta/Ridotta/Minima |
 | **Audio** | Volumi separati: **musica, effetti, ambiente** (+ master) [C-29]; **indicatori visivi** per i segnali sonori importanti (direzione, tipo, intensità) |
-| **Contenuti** | Avviso fotosensibilità; filtro di intensità del body horror (Esplicito · Attenuato) [P-27] |
+| **Contenuti** | Schermata iniziale con avviso fotosensibilità e contenuti maturi; scelta dell'intensità del body horror (Esplicito · Attenuato), default Esplicito dopo conferma, modificabile in seguito [P-27] |
 | **Testi** | Lettura dei documenti con dimensione regolabile; (opz.) lettura vocale di sistema [O] |
 
 **Priorità.** S (impostazioni basilari), M (set completo), F.
@@ -796,7 +797,7 @@ Modulare. Dettaglio operativo:
 
 Vedi §4.3–4.5 e `TECHNICAL_DESIGN.md` §6–8. Requisiti di design riassunti:
 
-- **Deterministica da seed** [C-12]; **un seed per campagna**, scelto alla nuova partita (casuale o inserito: O) e salvato.
+- **Deterministica da seed** [C-12]; **un seed tecnico per campagna**, scelto alla nuova partita (casuale; inserimento manuale opzionale, priorità O) e salvato. Il seed varia **solo la geografia**: documenti, beat e storia sono identici per ogni seed (Q-16, Q-20).
 - **Plan globale validato e congelato** nel salvataggio; chunk generati on-demand dal plan [P-04].
 - **Caricamento progressivo** per chunk/zone [C-12].
 - Nessun ambiente vuoto/ripetitivo: **budget di interesse** per area (almeno un elemento di riconoscibilità ogni ≈2 chunk percorsi: un modulo, un punto di riferimento, un fenomeno, un suono).
@@ -805,7 +806,7 @@ Vedi §4.3–4.5 e `TECHNICAL_DESIGN.md` §6–8. Requisiti di design riassunti:
 
 **Priorità.** S (generazione di 2 livelli + plan minimo), M (Regione 1+), F.
 
-**CA.** Stesso seed → stesso mondo bit a bit (test su 100 seed); l'ordine di visita non cambia il mondo; ≥99,9% dei seed supera la validazione al primo tentativo e il 100% entro 10 tentativi; tempo di generazione di un chunk ≤50 ms su thread secondario e ≤2 ms/frame di costi sul thread principale [T-04].
+**CA.** Stesso seed → stesso mondo bit a bit (test su 100 seed); l'ordine di visita non cambia il mondo; ≥99% dei seed supera la validazione entro 10 tentativi (S10; limite tecnico N=20); tempo di generazione di un chunk ≤50 ms (worker o single-thread spalmato [P-05]) e ≤2 ms/frame di costi sul thread principale [T-04].
 
 ---
 
@@ -822,12 +823,12 @@ Dettagli: `ART_DIRECTION.md` (grafica, UI, VFX) e `TECHNICAL_DESIGN.md` §10, §
 
 ## 7. Bilanciamento
 
-Tutti i valori sono **punti di partenza** [B-nn]; il registro completo è in `OPEN_QUESTIONS.md` §3. Principi di bilanciamento:
+Tutti i valori sono **punti di partenza** [B-nn]; il registro completo è in `OPEN_QUESTIONS.md` §4. Principi di bilanciamento:
 
 1. **Scarsità percepita, non reale**: le risorse sono finite ma sufficienti (budget ≥150%).
 2. **Tensione prima del danno**: la paura nasce da consumo di luce e incertezza; il danno è raro e leggibile.
 3. **Nessuna build dominante**: il piccone non diventa un'arma; le trappole non rendono banali le creature.
-4. **Ritmo**: ≈1 scoperta ogni 5–8 minuti di esplorazione, ≈1 tensione maggiore ogni 8–12 minuti [B-09].
+4. **Ritmo**: in media sulla regione ≈1 fonte di interesse (scoperta, presagio o sola inquietudine) ogni 5–8 minuti di esplorazione, ≈1 tensione maggiore ogni 8–12 minuti [B-09].
 5. **Test**: il bilanciamento si decide con playtest (§`DEVELOPMENT_ROADMAP.md`), non a tavolino.
 
 **Tabella parametri iniziali (estratto)**
@@ -877,7 +878,7 @@ Vedi SYS-24 (§5.24). **Principio**: ogni funzione importante ha un canale alter
 
 ## 10. Durata e contenuti [C-30]
 
-Obiettivo **indicativo** 20–30 ore **da validare** con test; non va raggiunto con riempitivi (regola 11 di lavoro: qualità narrativa > quantità).
+Obiettivo **indicativo** 20–30 ore **da validare** con test (a partire dalla misura reale di una regione completa); non va raggiunto con riempitivi (regola 11 di lavoro: qualità narrativa > quantità).
 
 | Regione | Durata [C-30] | Budget di contenuti narrativi [P-38, B-14] |
 |---|---|---|
@@ -888,7 +889,7 @@ Obiettivo **indicativo** 20–30 ore **da validare** con test; non va raggiunto 
 | 5. Zona sconosciuta | 5–7 h | 25–30 documenti, 6–8 scene, 8 moduli, 3–4 tipi + presenze ambigue |
 | Finale / Post-game | 1–2 h + opzionale | vedi `NARRATIVE_DESIGN.md` §11 |
 
-**Totale stimato**: ≈105–130 documenti, ≈25–35 scene ambientali, 12–15 tipi di creatura/fenomeno, ≈30–40 aree memorabili autoriali. **È un volume significativo per un team ridotto (R-01)**: se le stime risultassero eccessive, il **piano di riduzione** (`DEVELOPMENT_ROADMAP.md` §10) prevede di accorciare le regioni, non di diluire la qualità.
+**Totale stimato**: ≈105–130 documenti, ≈25–35 scene ambientali, 12–15 tipi di creatura/fenomeno, ≈30–40 aree memorabili autoriali. **È un volume significativo per un operatore singolo (R-01)**; i budget sono provvisori [P-38] e vanno ricalibrati sui costi misurati a G3: se le stime risultassero eccessive, il **piano di riduzione** (`DEVELOPMENT_ROADMAP.md` §13) prevede di accorciare le regioni, non di diluire la qualità.
 
 ---
 
