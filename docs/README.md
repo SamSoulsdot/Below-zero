@@ -11,6 +11,7 @@
 | [`NARRATIVE_DESIGN.md`](NARRATIVE_DESIGN.md) | Struttura del mistero **senza verità definita**, atti e beat, rivelazioni, documenti, creature, body horror, horror psicologico, ritmo, finale e post-game |
 | [`TECHNICAL_DESIGN.md`](TECHNICAL_DESIGN.md) | Architettura Godot 4/GDScript: scene, generazione deterministica (World Plan + chunk), persistenza a delta, scavo, luce, IA, eventi, mappa, input, salvataggi, Android; modello operativo e ambiente di verifica (§23) |
 | [`ART_DIRECTION.md`](ART_DIRECTION.md) | Linguaggio visivo, palette semantica, risoluzione derivata, asset modulari, luce, animazioni, creature, HUD, pipeline «pixel art come codice» (Q-21 approvata: tre categorie di asset, qualità valutata in scena) |
+| [`RATIFICHE_NARRATIVE.md`](RATIFICHE_NARRATIVE.md) | Dossier decisionale su P-26, P-33 e P-37 (sezioni 0–4 storiche) ed esito vincolante della ratifica del 2026-12-13 (§5); in caso di conflitto prevale il registro |
 | [`DEVELOPMENT_ROADMAP.md`](DEVELOPMENT_ROADMAP.md) | Modello operativo e stime in sessioni (I-06), Fase 0 e spike M0 con criteri misurabili, prototipi, **vertical slice**, MVP, milestone, gate G0–G9, rischi, Piano B |
 
 Configurazione di lavoro (alla radice): `CLAUDE.md`, `.claude/agents/` (implementation, qa-reviewer, documentation-auditor), `.claude/rules/`, `.claude/settings.json`. Controlli automatici: `python3 tools/check_docs.py`.
@@ -24,10 +25,10 @@ Una decisione vive **solo** nel registro; gli altri documenti citano l'ID. In ca
 
 | Voce | Esito |
 |---|---|
-| Proposte P-01…P-43 | 43 con stato: Approvato 14 · Approvato con modifiche 23 · Richiede decisione del proprietario 3 (P-26, P-33, P-37) · Rinviato a verifica tecnica 3 (P-02, P-08, P-09) · Respinto 0 in blocco (respinti singoli elementi, vedi registro §2) |
-| Approvazioni | Prese dal responsabile tecnico nell'ambito della delega [C-36]; ratifica del proprietario richiesta per P-26, P-33 e P-37, consigliata per P-13, P-17, P-27 |
+| Proposte P-01…P-43 | 43 con stato: Approvato 14 · Approvato con modifiche 26 · Richiede decisione del proprietario 0 (P-26, P-33, P-37 ratificate il 2026-12-13) · Rinviato a verifica tecnica 3 (P-02, P-08, P-09) · Respinto 0 in blocco (respinti singoli elementi, vedi registro §2) |
+| Approvazioni | Prese dal responsabile tecnico nell'ambito della delega [C-36]; **ratificate dal proprietario il 2026-12-13: P-26, P-33, P-37**; ratifica consigliata per P-13, P-17, P-27 |
 | Domande Q-01…Q-23 | Chiuse/approvate 10 (Q-01, Q-11, Q-12, Q-15…Q-21); parzialmente chiuse Q-09, Q-10; assorbita Q-04 in N-02; baseline adottata o proposta Q-05, Q-06, Q-07, Q-13; **decisione provvisoria Q-22** (minimo 3 GB RAM, fascia media, test su hardware fisico reale, dispositivo non identificato); aperte non bloccanti Q-02, Q-03, Q-08; rinviata Q-14; Q-23 aperta e rinviata |
-| Contraddizioni CX-01…CX-28 | Tutte rivalutate; attive o con riserva: CX-07, 08, 18, 19, 20, 24, 25, 27; le altre nell'archivio storico (registro §9) |
+| Contraddizioni CX-01…CX-28 | Tutte rivalutate; attive o con riserva: CX-07, 18, 19, 20, 24, 25, 27 (CX-08 risolta con la ratifica di P-26); le altre nell'archivio storico (registro §9) |
 | Slot narrativi N-01…N-15 | **Tutti non definiti.** Gli esempi nei documenti sono pattern non canonici |
 | Verifiche tecniche | **Nessuna eseguita.** Godot e adb risultano assenti nel container (osservazione preliminare, T-16); misure su dispositivo dipendono dal proprietario (T-17, D-09) |
 | Stime | In sessioni di lavoro di un operatore AI singolo, ≈500–850 sessioni; da ricalibrare a G3 e dopo la slice |

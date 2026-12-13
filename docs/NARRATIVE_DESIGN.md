@@ -126,9 +126,9 @@ Obiettivo: ≈25–35 misteri secondari nell'intero gioco [P-38].
 
 ## 3. Struttura narrativa
 
-### 3.1 Struttura a atti ([P-37], baseline provvisoria; **ratifica del proprietario richiesta**)
+### 3.1 Struttura a atti ([P-37], ratificata dal proprietario il 2026-12-13)
 
-Semi-aperta [C-07]: **eventi principali prestabiliti** (beat), **libertà nell'ordine delle scoperte** all'interno di ciascun atto e tra aree opzionali. Gli atti coincidono con le regioni per chiarezza di produzione; la narrazione *sovrappone* gli atti attraverso indizi anticipatori.
+Semi-aperta [C-07]: **eventi principali prestabiliti** (beat), **libertà nell'ordine delle scoperte** all'interno di ciascun atto e tra aree opzionali. Gli atti coincidono con le regioni **solo come riferimento organizzativo, non come vincolo narrativo**; la narrazione *sovrappone* gli atti attraverso indizi anticipatori.
 
 | Atto | Regione | Registro tonale (etichetta) | Obiettivo del giocatore | Obiettivo reale della struttura |
 |---|---|---|---|---|
@@ -153,7 +153,7 @@ Ogni beat ha: **funzione**, **condizione di innesco**, **vincoli di contenuto**.
 | **B0.2** | Primo tentativo di contatto | M | Fissare DQ-2 | L'esito non è ottenere risposta |
 | **B1.1** | Prime tracce della spedizione | M | Rendere reale l'assenza (DQ-3) | Normalità apparente, indizi minimi |
 | **B1.2** | Primo evento anomalo discreto | M | Piantare il sospetto | Ambiguo (guasto/suggestione/altro) |
-| **B1.3** | Componenti recuperati / collegamento riparato | M | Chiudere l'atto con un successo ambiguo | Esito → N-11; **non** risolve DQ-2 |
+| **B1.3** | Componenti recuperati / collegamento riparato | M | Chiudere l'atto con un successo ambiguo | Esito → N-11 (G-N2, non anticipato prima di G3); **non** risolve DQ-2; multi-compatibile e riscrivibile dopo la closed beta [P-37] |
 | **B2.1** | Riformulazione dell'obiettivo | M | Da «farsi sentire» a «capire» | Nessuna rivelazione, solo cambio di domanda |
 | **B2.2** | Prima contraddizione tra fonti | M | Insegnare il dubbio | Contraddizione *risolvibile in due modi* |
 | **B2.3** | Primo fenomeno fisico non spiegabile | M | Lasciare la «fisica normale» | Compatibile con ≥2 famiglie |
@@ -162,7 +162,7 @@ Ogni beat ha: **funzione**, **condizione di innesco**, **vincoli di contenuto**.
 | **B3.3** | Incontro con tracce umane (l'età delle tracce resta in compatibilità multipla, N-04/N-14) | M | Alzare la posta (DQ-3) | Non rivela lo stato dei membri |
 | **B4.1** | Prima esposizione di body horror integrato | M | Tono dell'Atto IV | Funzione narrativa dichiarata |
 | **B4.2** | Incontro con una «presenza» ambigua | M | Scuotere DQ-4/DQ-5 | N-12 resta aperto |
-| **B4.3** | Rovesciamento della certezza sulla natura della miniera | M | Avviare DQ-6 | **Non** definisce la verità |
+| **B4.3** | Messa in discussione della certezza sulla natura della miniera | M | Avviare DQ-6 | **Non** definisce la verità |
 | **B5.1** | Ingresso in strutture artificiali | M | Cambiare registro e scala | N-05 resta aperto |
 | **B5.2** | Soglia (punto di non ritorno avvisato) | M | Dare al giocatore la scelta di prepararsi | Avviso chiaro, nessuna perdita irreversibile |
 | **BF.1** | Climax giocato | M | Mettere in gioco le meccaniche apprese | Esito → N-09 |
@@ -240,7 +240,7 @@ Obiettivo di design **in media sulla regione, non per ogni spedizione**: ≈1 nu
 2. **Il documento è un oggetto con voce.** Ha autore, scopo, linguaggio, errori.
 3. **Niente info-dump.** Max 150 parole per documento; i testi lunghi sono spezzati in frammenti recuperabili in ordine libero.
 4. **Ogni luogo ha una storia leggibile in 10 secondi** (cosa è successo qui) e una in 2 minuti (cosa significa).
-5. **Poco dialogo, nessuna cutscene lunga** [C-07]. Nessun NPC vivo o dialogante in scena **fino a G-N3** [P-26, ratifica richiesta]; le «voci» sono radio, registrazioni (testuali), terminali, messaggi. Il vincolo non decide il destino dei membri (N-04) né esclude figure ambigue.
+5. **Poco dialogo, nessuna cutscene lunga** [C-07]. **Nessun NPC vivo o dialogante è previsto**, nemmeno dopo G-N3 [P-26, ratificata]: la decisione può essere riaperta in futuro ma non è contenuto pianificato. Le «voci» sono radio, registrazioni (testuali), terminali, messaggi. **Sono consentite comunicazioni a due vie con una sorgente anonima**, la cui natura **resta non definita e non rivelata**: la sorgente **non è un NPC**, il canale **non risolve DQ-2** né **anticipa N-11**, e N-02, N-04, N-11, N-13, N-15 restano non definiti. Il vincolo non decide il destino dei membri (N-04) né esclude figure ambigue non dialoganti.
 
 ### 5.2 Tipologie di documenti
 
@@ -303,6 +303,8 @@ Scene in cui lo spazio racconta: *accampamento abbandonato a metà di un gesto*;
 Le minacce **sembrano inizialmente biologiche** (creature, mutazioni, ecosistemi anomali) e **progressivamente mettono in dubbio la natura di ciò che il giocatore osserva**. Il giocatore perde progressivamente la certezza di distinguere biologico / percettivo / altro.
 
 ### 6.2 Fasi della natura delle minacce
+
+*(Tabella di lavoro **non canonica** [I-03]: etichette provvisorie, non rivelazioni.)*
 
 | Fase | Regione | Natura apparente | Dubbio introdotto |
 |---|---|---|---|
@@ -481,20 +483,22 @@ Un tratto di gioco senza alcuna fonte di interesse (scoperta, presagio, inquietu
 ### 11.1 Finale principale (struttura, non esito)
 
 - Il **finale** è **giocato**, non mostrato: usa le meccaniche apprese (luce, suono, scavo, evasione, lettura del terreno).
-- **Struttura** [P-37]:
+- **Struttura** [P-37, ratificata]:
   1. **Soglia** (B5.2): punto di non ritorno **avvisato**; il giocatore può prepararsi (equipaggiamento, ritorno alla base per l'ultima volta).
   2. **Discesa finale**: sequenza di aree autoriali con tensione crescente.
   3. **Climax** (BF.1): una situazione interattiva *non combattiva* nella quale le scelte (non le statistiche) determinano l'esito.
   4. **Esito** (N-09): da approvare. Vincolo: non spiega, non chiude ogni dubbio.
   5. **Epilogo** (BF.2): breve; il giocatore torna *nel* mondo.
-- **Varianti dell'epilogo**: **ipotesi** [I-04] di piccole variazioni dipendenti dalla *completezza* delle scoperte e/o dalle schede-ipotesi marcate (non da una «morale»). Da decidere (Q-10).
+- **Varianti dell'epilogo**: **ipotesi** [I-04] di piccole variazioni dipendenti dalla *completezza* delle scoperte e/o dalle schede-ipotesi marcate (non da una «morale»). Ipotesi mantenuta, da valutare a G-N5 (Q-10).
 
-### 11.2 Post-game [P-33]
+### 11.2 Post-game [P-33, ratificata]
 
-Dopo il finale il giocatore **torna alla miniera** in esplorazione libera. Struttura:
+Dopo il finale il giocatore **torna alla miniera** in esplorazione libera (**senza seconda campagna**). Struttura:
 
-- Il mondo **riflette** l'esito (stati di mondo modificati, nuovi suoni, nuove assenze) [N-10].
-- **Contenuti secondari**: documenti non trovati, aree opzionali profonde, misteri secondari irrisolti, un *ultimo livello opzionale* che *approfondisce senza chiudere*.
+- Il mondo **riflette** l'esito del finale attraverso **conseguenze ambientali e narrative** (stati di mondo modificati, nuovi suoni, nuove assenze) [N-10]: il *come* non è definito.
+- Il post-game **può riprendere alcuni elementi dell'Atto I**, **senza renderli obbligatori**; quali elementi resta da definire (dopo N-09/N-10).
+- **Priorità produttiva**: il post-game nel suo insieme è **contenuto secondario e primo elemento sacrificabile** in caso di problemi produttivi.
+- **Contenuti**: documenti non trovati, aree opzionali profonde, misteri secondari irrisolti, un *ultimo livello opzionale* che *approfondisce senza chiudere*.
 - **Archivio completo**: tutte le schede e le Piste restano consultabili.
 - **Nessun new game+** definito (Q-11).
 - Il post-game **non introduce meccaniche nuove**: riusa i sistemi per l'ultimo livello di padronanza.

@@ -51,7 +51,7 @@ def main():
 
     # 1. ID definiti nel registro (prima cella di riga: **X-nn**)
     defined = {}
-    for cells in table_rows(reg):
+    for cells in table_rows(reg[reg.find("## 1. "):]):  # il cruscotto §0 non definisce ID
         m = re.fullmatch(r"\*{0,2}(CX|C|P|I|B|N|T|R|D|Q)-(\d{2})\*{0,2}", cells[0])
         if m:
             defined.setdefault(f"{m.group(1)}-{m.group(2)}", cells)
@@ -83,8 +83,10 @@ def main():
     # 5. contraddizioni: presenti in 9.1 o 9.2
     sec9 = reg[reg.find("## 9. Contraddizioni"):reg.find("## 10.")]
     for i in range(1, EXPECTED["CX"] + 1):
-        if not re.search(rf"\*\*CX-{i:02d}\*\*", sec9):
-            err(f"CX-{i:02d}: assente da §9")
+        n_rows = len(re.findall(rf"^\| \*\*CX-{i:02d}\*\*", sec9, re.M))
+        if n_rows != 1:
+            err(f"CX-{i:02d}: {n_rows} righe in §9 (attesa 1: o attiva in §9.1 o in archivio §9.2)")
+    active = {int(x) for x in re.findall(r"^\| \*\*CX-(\d\d)\*\*", sec9[:sec9.find("### 9.2")], re.M)}
     # 6. slot narrativi: nessuno assegnato
     sec5 = reg[reg.find("## 5. Elementi narrativi"):reg.find("## 6.")]
     if "NON DEFINIT" not in sec5.upper() and "non definit" not in sec5:
@@ -157,9 +159,17 @@ def main():
             st = st.split(" *(")[0]
             counts[st] = counts.get(st, 0) + 1
     rd = (DOCS / "README.md").read_text(encoding="utf-8")
-    for st, n in counts.items():
+    for st in sorted(STATI_P - {"Respinto"}):
+        n = counts.get(st, 0)
         if f"{st} {n}" not in rd:
             err(f"docs/README.md: conteggio «{st} {n}» non coincide con il registro")
+    ma = re.search(r"attive o con riserva: ([^;(]*)", rd)
+    if ma and {int(x) for x in re.findall(r"\d\d", ma.group(1))} != active:
+        err("docs/README.md: l'elenco delle CX attive non coincide con registro §9.1")
+    hv = re.search(r"Versione (\d+(?:\.\d+)+)", reg)
+    cl = [tuple(int(x) for x in v.split(".")) for v in re.findall(r"^- \*\*(\d+(?:\.\d+)+) —", reg, re.M)]
+    if not hv or not cl or tuple(int(x) for x in hv.group(1).split(".")) != max(cl):
+        err("registro: la versione dell'intestazione non coincide con l'ultima voce del registro modifiche")
     em = re.search(r"\*\*Esito\*\*: (.*?)(?: Sono stati|\n)", reg)
     if not em:
         err("registro §2: riga Esito mancante")
@@ -168,27 +178,55 @@ def main():
             m = re.search(re.escape(st) + r" (\d+)(?! \w)", em.group(1)) if st != "Approvato" else re.search(r"Approvato (\d+) ·", em.group(1))
             if not m or int(m.group(1)) != counts.get(st, 0):
                 err(f"registro §2: Esito per «{st}» ({m.group(1) if m else 'assente'}) diverso dal conteggio reale ({counts.get(st, 0)})")
-    # ratifica coerente con lo stato
+    # ratifica coerente con lo stato (forma canonica con data)
+    canon = re.compile(r"\*\*Ratificata\*\* \(proprietario, \d{4}-\d\d-\d\d\)")
+    pstate = {}
     for i in range(1, EXPECTED["P"] + 1):
         row = defined.get(f"P-{i:02d}")
         if row and len(row) >= 7:
             st = row[1].strip("* ")
             rat = row[6]
+            is_rat = canon.fullmatch(rat) is not None
+            if re.search(r"ratificat", rat + " " + st, re.I) and not (is_rat and "(ratificato dal proprietario" in st):
+                err(f"P-{i:02d}: ratifica/stato «ratificato» non in forma canonica (stato «(ratificato dal proprietario, data)» e ratifica «**Ratificata** (proprietario, AAAA-MM-GG)»)")
+            if is_rat and not st.startswith("Approvato"):
+                err(f"P-{i:02d}: ratifica «Ratificata» ma stato «{st[:40]}»")
             if rat.startswith("**Richiesta") and not st.startswith("Richiede decisione"):
                 err(f"P-{i:02d}: ratifica «Richiesta» ma stato «{st[:40]}»")
             if st.startswith("Richiede decisione") and not ("Richiesta" in rat or "Q-" in rat):
                 err(f"P-{i:02d}: stato «Richiede decisione» senza ratifica «Richiesta»")
-    # stesse ratifiche nei documenti
+            pstate[f"{i:02d}"] = "ratificata" if is_rat else ("richiesta" if rat.startswith("**Richiesta") else ("consigliata" if rat.lower().startswith("consigliata") else None))
+    # stesse ratifiche nei documenti (il dossier storico §0–4 è escluso)
+    before = re.compile(r"(?:\[P-(\d\d)\](?:(?!P-\d\d)[^.|]){0,60}|\bP-(\d\d)(?:(?!P-\d\d)[^.|;]){0,60})ratifica(?!\w)(?:(?!P-\d\d)[^.|;]){0,40}?(consigliata|richiesta)(?!\s+per\s+P-)", re.I)
+    after = re.compile(r"ratifica(?!\w)\s+(consigliata|richiesta)\s+per\s+((?:P-\d\d(?:\s*,\s*|\s+e\s+)?)+)", re.I)
+    waiting = re.compile(r"\bP-(\d\d)(?:(?!P-\d\d)[^.|;]){0,60}(?:in attesa di (?:decisione|ratifica)|richiede decisione del proprietario)", re.I)
+    npc_old = re.compile(r"NPC[^.|]{0,80}fino a G-N3|fino a G-N3[^.|]{0,80}NPC", re.I)
+
+    def kind_ok(pid, kind):
+        want = pstate.get(pid)
+        return want == kind
+
     for f in files:
-        for ln, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-            if f.name == "OPEN_QUESTIONS.md" and line.startswith("|"):
+        lines = f.read_text(encoding="utf-8").splitlines()
+        first = next((k for k, l in enumerate(lines) if l.startswith("## 5.")), 0) if f.name == "RATIFICHE_NARRATIVE.md" else 0
+        for ln, line in enumerate(lines, 1):
+            if ln - 1 < first or line.startswith("| **P-") or line.startswith("- **0.") or line.startswith("- **Nota"):  # righe P e registro modifiche: storico
                 continue
-            for m in re.finditer(r"\[?P-(\d\d)\]?[^.|]{0,60}ratifica[^.|]{0,40}?(consigliata|richiesta)", line, re.I):
-                row = defined.get(f"P-{m.group(1)}")
-                if row and len(row) >= 7:
-                    req = row[6].startswith("**Richiesta")
-                    if req and m.group(2).lower() == "consigliata":
-                        err(f"{f.relative_to(ROOT)}:{ln}: P-{m.group(1)} ha ratifica «consigliata» ma il registro dice «Richiesta»")
+            where = f"{f.relative_to(ROOT)}:{ln}"
+            found = []
+            for m in before.finditer(line):
+                found.append((m.group(1) or m.group(2), m.group(3).lower()))
+            for m in after.finditer(line):
+                for pid in re.findall(r"P-(\d\d)", m.group(2)):
+                    found.append((pid, m.group(1).lower()))
+            for pid, kind in found:
+                if pid in pstate and not kind_ok(pid, kind):
+                    err(f"{where}: P-{pid} ha ratifica «{kind}» nel documento ma «{pstate[pid]}» nel registro")
+            for m in waiting.finditer(line):
+                if pstate.get(m.group(1)) == "ratificata":
+                    err(f"{where}: P-{m.group(1)} risulta ancora in attesa di decisione ma è ratificata")
+            if npc_old.search(line):
+                err(f"{where}: vincolo NPC «fino a G-N3» superato dalla ratifica di P-26")
     # vocabolario stati Q (solo §8)
     sec8 = reg[reg.find("## 8. Domande"):reg.find("## 9.")]
     qok = ("Chiusa", "Approvata", "Parzialmente chiusa", "Aperta", "Assorbita", "Baseline", "Decisione provvisoria", "Rinviata")
@@ -269,9 +307,18 @@ def main():
         st = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))
         if st.get("model") != "opus" or st.get("effortLevel") != "high":
             err("settings.json: il modello principale deve essere opus/high (C-37)")
-        extra = set(st) - {"model", "effortLevel"}
+        extra = set(st) - {"model", "effortLevel", "permissions"}
         if extra:
             err(f"settings.json: chiavi non previste dalla baseline (da approvare): {sorted(extra)}")
+        perms = st.get("permissions", {})
+        if set(perms) - {"deny"}:
+            err(f"settings.json: solo permissions.deny è previsto dalla baseline, trovato {sorted(perms)}")
+        norm = {re.sub(r":\*\)$", " *)", r) for r in perms.get("deny", [])}
+        need = {"Bash(git push *)", "Bash(gh pr create *)"}
+        for rule in sorted(need - norm):
+            err(f"settings.json: manca la regola deny {rule} (C-38)")
+        for rule in sorted(norm - need):
+            err(f"settings.json: regola deny non prevista dalla baseline: {rule}")
     except Exception as e:
         err(f".claude/settings.json non valido: {e}")
     want = {"implementation": ("sonnet", "medium"), "qa-reviewer": ("opus", "high"), "documentation-auditor": ("haiku", "low")}

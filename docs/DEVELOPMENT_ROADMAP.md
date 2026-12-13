@@ -167,7 +167,7 @@ Copre i tre rischi maggiori: tecnico (chunk, luce, determinismo su Android), di 
 - **Audio** completo per la Regione 1 (ambienti, firme, tema centrale e variazione regionale, indicatori sonori).
 - **Localizzazione** predisposta.
 - **Tutorial diegetico** integrato.
-- Chiusura dell'Atto I: B1.3 scritto in **compatibilità multipla** (esito ambiguo): N-11 si decide a G-N2, dopo l'MVP, e B1.3 può essere riscritto dopo la closed beta.
+- Chiusura dell'Atto I: B1.3 scritto in **compatibilità multipla** (esito ambiguo, P-37 ratificato): N-11 si decide a G-N2, dopo l'MVP, e B1.3 può essere riscritto dopo la closed beta.
 
 **Fuori dall'MVP**: Regioni 2–5, acqua profonda, attrezzatura subacquea, trivella, scanner multilivello, commercio, Bacheca delle ipotesi, finale, post-game.
 
@@ -283,7 +283,7 @@ Risoluzione/Viewport/Input
 | Generazione | ● (mini-plan) | ● (R1) | ● (R1–R5) | (seed scelto dall'utente) |
 
 ### 9.2 Regola di priorità del contenuto
-Quando il tempo scarseggia, si taglia in questo ordine: **(1)** contenuto opzionale (misteri secondari, post-game) → **(2)** ricchezza di varianti (moduli, tile) → **(3)** numero di creature → **(4)** sistemi di profondità (commercio, Bacheca) → **mai** la qualità di atmosfera, luce, tensione e narrativa principale.
+Quando il tempo scarseggia, si taglia in questo ordine: **(1)** contenuto opzionale (misteri secondari; il post-game, primo elemento sacrificabile [P-33]) → **(2)** ricchezza di varianti (moduli, tile) → **(3)** numero di creature → **(4)** sistemi di profondità (commercio, Bacheca) → **mai** la qualità di atmosfera, luce, tensione e narrativa principale.
 
 ---
 ## 10. Rischi tecnici e di produzione
@@ -368,7 +368,7 @@ Se, dopo M3, la ricalibrazione (sessioni reali per regione, cadenza del propriet
 
 | Livello | Azione | Impatto sul concept |
 |---|---|---|
-| **1** | Ridurre i contenuti opzionali (misteri secondari, post-game esteso) | Minimo |
+| **1** | Ridurre i contenuti opzionali (misteri secondari; post-game, primo elemento sacrificabile [P-33]) | Minimo |
 | **2** | Ridurre durata per regione (da 4–6 h a 3–4 h) con densità invariata | Durata ≈15–20 h. **Modifica C-30: richiede decisione del proprietario** |
 | **3** | Fondere Regione 3 (Falda) e Regione 2 (Cristalline) in un'unica regione con identità composita | Meno variabilità; la narrativa resta. **Modifica C-11: richiede decisione del proprietario** |
 | **4** | Rimandare la Regione 4 o 5 in un'espansione post-lancio con finale provvisorio | Rischio di finale incoerente; **sconsigliato**. **Modifica C-11: richiede decisione del proprietario** |
@@ -405,8 +405,9 @@ Se, dopo M3, la ricalibrazione (sessioni reali per regione, cadenza del propriet
 
 ## 16. Prossimi passi concreti
 
-1. **Il proprietario esamina la baseline** (`OPEN_QUESTIONS.md` §0 e §2) e ratifica o corregge: P-26, P-33, P-37 (struttura narrativa); consigliata: P-13, P-17, P-27.
+1. **Il proprietario esamina la baseline** (`OPEN_QUESTIONS.md` §0 e §2). P-26, P-33 e P-37 sono **ratificate (2026-12-13)**; resta consigliata la ratifica di P-13, P-17, P-27.
 2. **Il proprietario risponde** a Q-22 (identificare il dispositivo fisico primario e la cadenza di test; requisito provvisorio già registrato). Q-21 è approvata; Q-23 (account store, firma, distribuzione, visibilità del repository, Writer's Bible) resta aperta e rinviata. Q-02, Q-03, Q-05, Q-06, Q-07 non bloccano M0.
 3. **Approvazione esplicita** per il push del branch e per la creazione del progetto Godot (inizio di M0) [C-38].
 4. Avvio di **M0**: S0 (ambiente) per primo; poi S1–S10 secondo dipendenze.
 5. **Writer's Bible v0** (gate G-N1) in parallelo a M0.
+6. **Specificare nel GDD il canale di comunicazione a due vie** con sorgente anonima [P-26], prima di M3: è un compito di design, non una decisione (la natura della sorgente resta non definita e non rivelata; il canale non risolve DQ-2 né anticipa N-11). Il costo stimato (R-01) non è un requisito approvato.
