@@ -1,4 +1,10 @@
 {
   "model": "opus",
-  "effortLevel": "high"
+  "effortLevel": "high",
+  "permissions": {
+    "deny": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)"
+    ]
+  }
 }
