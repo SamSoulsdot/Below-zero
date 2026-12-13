@@ -7,6 +7,7 @@ Ogni prova copia i file documentali in una cartella temporanea FUORI dal reposit
 applica una mutazione e verifica che il checker la segnali (o, per i «casi leciti»,
 che non produca falsi positivi). Il repository non viene mai modificato.
 """
+import re
 import shutil
 import subprocess
 import sys
@@ -22,7 +23,7 @@ class Tree:
 
     def __init__(self):
         self.dir = Path(tempfile.mkdtemp(prefix="bz_check_"))
-        shutil.copytree(ROOT / "docs", self.dir / "docs", ignore=shutil.ignore_patterns("spikes"))
+        shutil.copytree(ROOT / "docs", self.dir / "docs")
         shutil.copytree(ROOT / ".claude", self.dir / ".claude")
         (self.dir / "tools").mkdir()
         shutil.copy(ROOT / "tools" / "check_docs.py", self.dir / "tools" / "check_docs.py")
@@ -128,7 +129,8 @@ class CheckDocsRegression(unittest.TestCase):
         self.expect_error("elenco delle CX attive")
 
     def test_intestazione_di_versione_obsoleta(self):
-        self.t.replace(OQ, "Versione 0.2.4", "Versione 0.2.3")
+        current = re.search(r"Versione (\d+(?:\.\d+)+)", self.t.read(OQ)).group(1)
+        self.t.replace(OQ, f"Versione {current} —", "Versione 0.0.1 —")
         self.expect_error("versione dell'intestazione")
 
     def test_regola_deny_estranea(self):
@@ -156,6 +158,12 @@ class CheckDocsRegression(unittest.TestCase):
         self.t.append("docs/GDD.md", "S1 superato su device.")
         self.expect_error("spike dichiarato")
 
+    def test_spike_senza_proprio_report_con_altro_report_presente(self):
+        (self.t.dir / "docs" / "spikes").mkdir(exist_ok=True)
+        (self.t.dir / "docs" / "spikes" / "S0-ambiente.md").write_text("# S0\nEsito: Parziale\n", encoding="utf-8")
+        self.t.append("docs/GDD.md", "S1 superato su device.")
+        self.expect_error("S1")
+
     def test_slot_n_definito(self):
         self.t.replace("docs/NARRATIVE_DESIGN.md", "| N-01 | Natura dell'anomalia | **Non definito**",
                        "| N-01 | Natura dell'anomalia | **Definito**")
@@ -172,7 +180,28 @@ class CheckDocsRegression(unittest.TestCase):
         self.assertIn("ID orfano P-77", out)
         self.assertIn("non esiste", out)
 
+    # --- il progetto Godot vive solo in game/
+    def test_progetto_godot_fuori_da_game(self):
+        (self.t.dir / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+        self.expect_error("fuori da game/")
+
+    def test_script_gd_fuori_da_game(self):
+        (self.t.dir / "tools" / "x.gd").write_text("extends Node\n", encoding="utf-8")
+        self.expect_error("fuori da game/")
+
     # --- casi leciti: nessun falso positivo
+    def test_lecito_report_dello_spike_dichiarato(self):
+        (self.t.dir / "docs" / "spikes").mkdir(exist_ok=True)
+        (self.t.dir / "docs" / "spikes" / "S1-chunk.md").write_text("# S1\n", encoding="utf-8")
+        self.t.append("docs/GDD.md", "S1 superato su device.")
+        self.expect_clean()
+
+    def test_lecito_progetto_godot_in_game(self):
+        (self.t.dir / "game").mkdir()
+        (self.t.dir / "game" / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+        (self.t.dir / "game" / "main.gd").write_text("extends Node\n", encoding="utf-8")
+        self.expect_clean()
+
     def test_lecito_virgola_al_posto_del_punto_e_virgola(self):
         self.t.replace("docs/README.md", "**; ratifica consigliata per P-13", "**, ratifica consigliata per P-13")
         self.expect_clean()

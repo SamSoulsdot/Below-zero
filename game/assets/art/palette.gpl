@@ -1,0 +1,34 @@
+GIMP Palette
+Name: BelowZero-M1-bozza
+Columns: 6
+# Palette bloccata (ART_DIRECTION par. 3.2). Generata da tools/art/gen_kit.py
+  7   8  12	stone_cold_0 #07080C
+ 13  16  24	stone_cold_1 #0D1018
+ 21  26  36	stone_cold_2 #151A24
+ 31  38  51	stone_cold_3 #1F2633
+ 43  52  69	stone_cold_4 #2B3445
+ 63  75  97	stone_cold_5 #3F4B61
+ 18  13  10	stone_warm_earth_0 #120D0A
+ 31  22  17	stone_warm_earth_1 #1F1611
+ 51  36  26	stone_warm_earth_2 #33241A
+ 78  56  42	stone_warm_earth_3 #4E382A
+111  83  64	stone_warm_earth_4 #6F5340
+148 115  90	stone_warm_earth_5 #94735A
+ 43  18   6	amber_0 #2B1206
+ 90  42  10	amber_1 #5A2A0A
+162  79  16	amber_2 #A24F10
+224 138  34	amber_3 #E08A22
+255 193  94	amber_4 #FFC15E
+255 233 176	amber_5 #FFE9B0
+  4  34  42	cyan_turquoise_0 #04222A
+ 10  74  90	cyan_turquoise_1 #0A4A5A
+ 19 132 150	cyan_turquoise_2 #138496
+ 32 194 198	cyan_turquoise_3 #20C2C6
+ 95 230 238	cyan_turquoise_4 #5FE6EE
+200 252 255	cyan_turquoise_5 #C8FCFF
+ 20  24  28	metal_0 #14181C
+ 38  46  54	metal_1 #262E36
+ 60  70  80	metal_2 #3C4650
+107 120 133	metal_3 #6B7885
+167 179 190	metal_4 #A7B3BE
+217 224 230	metal_5 #D9E0E6

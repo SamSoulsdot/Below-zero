@@ -1,0 +1,86 @@
+class_name DeltaStore
+extends RefCounted
+## Differenze rispetto al mondo generato (TECHNICAL_DESIGN §8): solo ciò che cambia.
+##
+## Il mondo effettivo è `genera(seed, gen_version, chunk) ⊕ delta(chunk)`.
+## Scavare 100 celle produce 100 voci. La serializzazione è canonica (ordinata),
+## così lo stesso insieme di modifiche dà sempre gli stessi byte.
+
+## chunk → { indice di cella nel chunk → nuovo terreno }
+var _changes: Dictionary[Vector2i, Dictionary] = {}
+var _dirty: bool = false
+
+
+## Registra che la cella `cell` ora ha il terreno `terrain`.
+func record(cell: Vector2i, terrain: int) -> void:
+	var key: Vector2i = WorldParams.chunk_of(cell)
+	if not _changes.has(key):
+		_changes[key] = {}
+	var chunk_changes: Dictionary = _changes[key]
+	chunk_changes[WorldParams.local_index(cell)] = terrain
+	_dirty = true
+
+
+## Modifiche di un chunk: `{ indice → terreno }` (vuoto se non ce ne sono).
+func changes_for(key: Vector2i) -> Dictionary:
+	if _changes.has(key):
+		return _changes[key]
+	return {}
+
+
+## Numero totale di celle modificate.
+func count() -> int:
+	var total: int = 0
+	for key: Vector2i in _changes:
+		total += _changes[key].size()
+	return total
+
+
+func is_dirty() -> bool:
+	return _dirty
+
+
+func mark_clean() -> void:
+	_dirty = false
+
+
+## Forma serializzabile canonica: quartine `(chunk_x, chunk_y, indice, terreno)` ordinate.
+func to_packed() -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	var keys: Array[Vector2i] = _changes.keys()
+	keys.sort_custom(
+		func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x),
+	)
+	for key: Vector2i in keys:
+		var chunk_changes: Dictionary = _changes[key]
+		var indices: Array = chunk_changes.keys()
+		indices.sort()
+		for index: int in indices:
+			out.append(key.x)
+			out.append(key.y)
+			out.append(index)
+			out.append(chunk_changes[index])
+	return out
+
+
+## Ricostruisce lo store da `to_packed()`. Restituisce null se i dati sono incoerenti.
+static func from_packed(data: PackedInt32Array) -> DeltaStore:
+	if data.size() % 4 != 0:
+		return null
+	var store: DeltaStore = DeltaStore.new()
+	var cells: int = WorldParams.CHUNK_SIZE * WorldParams.CHUNK_SIZE
+	for i: int in range(0, data.size(), 4):
+		var index: int = data[i + 2]
+		var terrain: int = data[i + 3]
+		var key: Vector2i = Vector2i(data[i], data[i + 1])
+		var terrain_valid: bool = terrain >= Terrain.OPEN and terrain <= Terrain.RUBBLE
+		# Il bedrock non è mai una modifica valida (si otterrebbe uno spawn sigillato).
+		if index < 0 or index >= cells or not terrain_valid or terrain == Terrain.BEDROCK:
+			return null
+		if not WorldParams.chunk_in_section(key):
+			return null
+		if not store._changes.has(key):
+			store._changes[key] = {}
+		var chunk_changes: Dictionary = store._changes[key]
+		chunk_changes[index] = terrain
+	return store

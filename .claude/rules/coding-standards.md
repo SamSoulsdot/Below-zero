@@ -18,6 +18,6 @@ paths:
 - Mai accesso ai nodi dai thread; i worker lavorano solo su dati puri.
 - Testi di gioco sempre tramite chiavi di localizzazione (P-34); mai stringhe in codice.
 - Accessibilità: nessun lampeggio >3 Hz; ogni effetto ha versione ridotta e off; nessuna informazione critica solo a colore o solo a suono.
-- Test insieme al codice (GdUnit4 o GUT, scelta in M0); i test di generazione includono hash *golden*.
-- Lint e formattazione automatici (gdlint/gdformat) in CI.
+- Test insieme al codice con il **runner interno** `game/tests/run_tests.gd` (decisione del proprietario, 2026-12-13; nessuna dipendenza esterna); i test di generazione includono hash *golden*.
+- Lint e formattazione automatici (gdlint/gdformat 4.8.0, `tools/setup_lint.py`, eseguiti da `tools/check_game.py`); in CI quando il push sarà approvato. Le dichiarazioni senza tipo sono errore di progetto.
 - Nessuna dipendenza di rete, nessun permesso `INTERNET`.

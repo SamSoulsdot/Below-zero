@@ -365,7 +365,7 @@ Schermata all'avvio con **pattern di test** (simbolo appena visibile in ombra) p
 - **Sorgenti**: file testuali versionabili (pixel-map con indici di palette, definizioni di animazione, parametri di atlas) + script generatori; palette in `.gpl`/testo.
 - **Generazione**: script → PNG indicizzati e atlanti → import Godot; verifica automatica di palette (100% pixel in palette), dimensioni, pivot.
 - **Aseprite** (o altro editor) solo se il proprietario fornisce o approva asset sorgente; i file binari grandi vanno in Git LFS **solo se necessario**.
-- **Test visivo**: scena «Asset Gym» (§12.3) con rendering di riferimento; screenshot automatici solo se S0 dimostra un renderer offscreen/display virtuale (il driver `--headless` non disegna).
+- **Test visivo**: scena «Asset Gym» (§12.3) con rendering di riferimento; screenshot automatici solo con un renderer offscreen/display virtuale (il driver `--headless` non disegna). In M0 è stato dimostrato con Xvfb + Mesa llvmpipe (rendering software: valido per la resa, non per le prestazioni; `tools/check_game.py --visual`).
 - Audio: fuori ambito di questo documento (Q-06).
 
 ### 12.3 Flusso di produzione

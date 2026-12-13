@@ -1,7 +1,7 @@
 # BELOW ZERO — Technical Design (Godot 4 / GDScript)
 
 > Versione 0.2 — baseline (2026-12-13). Le decisioni sono tracciate in `OPEN_QUESTIONS.md`; il tag `[P-nn]` indica una scelta di progetto con stato di valutazione nel registro (non più «proposta non esaminata»).
-> **Nessun codice di produzione è definito qui**: solo architettura, strutture dati, interfacce e algoritmi in forma di schizzo. Nessun progetto Godot viene creato in questa fase.
+> **Nessun codice di produzione è definito qui**: solo architettura, strutture dati, interfacce e algoritmi in forma di schizzo. Il progetto Godot è in `game/` (M0, 2026-12-13): contiene l'ossatura e il prototipo M1 (chunk, generazione, scavo, luce, salvataggio, touch); lo stato di implementazione e di verifica è in `DEVELOPMENT_ROADMAP.md` §3.3.
 > Legenda: **[C-nn]** confermato · **[P-nn]** proposta · **[T-nn]** da verificare con uno *spike* tecnico · **[B-nn]** da bilanciare. Registro in `OPEN_QUESTIONS.md`.
 
 ---
@@ -37,7 +37,7 @@ Godot 4, GDScript, Android, portrait, offline [C-01][C-02]; 2D top-down inclinat
 | Frame time (picco) | 95° percentile <16,6 ms; mai >33 ms |
 
 ### 1.4 Versione del motore
-Serie **Godot 4.x stabile più recente** al momento dell'avvio, **bloccata per progetto** (nessun aggiornamento a metà sviluppo senza test di regressione sulla generazione, [T-03]). Uso di `TileMapLayer` (non il vecchio `TileMap`), tipizzazione statica GDScript ovunque.
+Serie **Godot 4.x stabile più recente** al momento dell'avvio (**4.8-stable**, scelta in M0), **bloccata per progetto** (nessun aggiornamento a metà sviluppo senza test di regressione sulla generazione, [T-03]). Uso di `TileMapLayer` (non il vecchio `TileMap`), tipizzazione statica GDScript ovunque.
 
 ---
 
@@ -734,7 +734,7 @@ Gestione `NOTIFICATION_APPLICATION_PAUSED/RESUMED`; **back button** gestito (men
 
 ## 20. Test e debug
 
-### 20.1 Test automatici (framework GdUnit4 o GUT, scelto in M0 [P-40])
+### 20.1 Test automatici (runner interno in GDScript, scelto in M0: decisione del proprietario, 2026-12-13)
 
 | Area | Test |
 |---|---|
@@ -763,7 +763,7 @@ Overlay (tre dita): fps, frame time, memoria, chunk (stati, tempi), seed, livell
 
 ### 20.6 Spike iniziali (prima della vertical slice)
 
-> **Nessuno spike è stato eseguito.** I criteri misurabili, il formato di report e la posizione dei risultati (`docs/spikes/`) sono in `DEVELOPMENT_ROADMAP.md` §3.
+> **S1–S10 non sono stati eseguiti; S0 è «Parziale» (`docs/spikes/S0-ambiente.md`).** I criteri misurabili, il formato di report e la posizione dei risultati (`docs/spikes/`) sono in `DEVELOPMENT_ROADMAP.md` §3.
 
 | Spike | Domanda | Output |
 |---|---|---|
@@ -802,6 +802,6 @@ Overlay (tre dita): fps, frame time, memoria, chunk (stati, tempi), seed, livell
 ## 23. Modello operativo e ambiente di verifica
 
 - **Operatore**: Claude Code è l'unico operatore [C-36]. Le regole di orchestrazione dei modelli sono in `CLAUDE.md` e `.claude/`.
-- **Cosa si può verificare nel container (da confermare, T-16)**: lint, test unitari e di integrazione headless, validazione di seed, generazione massiva, controlli documentali. Osservato il 2026-12-13: `java`/`gradle` presenti, `godot`/`adb` assenti, download da `godot-builds` bloccato dal proxy.
+- **Cosa si può verificare nel container (da confermare, T-16)**: lint, test unitari e di integrazione headless, validazione di seed, generazione massiva, controlli documentali. Osservato il 2026-12-13: `java`/`gradle` presenti, `godot`/`adb` assenti. **Aggiornamento M0 (2026-12-13, verificato)**: il download da `godot-builds` ora riesce e **Godot 4.8-stable** (SHA-512 verificato) gira nel container: importazione, test, avvio e apertura dell'editor in modalità headless, screenshot con display virtuale Xvfb/Mesa (rendering software: non valido per le prestazioni); script riproducibili `tools/setup_godot.py` e `tools/check_game.py`. **Limiti Android**: SDK/NDK/build-tools/`adb` assenti, `dl.google.com` non raggiungibile dal proxy, nessun KVM né dispositivo: l'export Android e le misure su dispositivo restano non eseguiti. GUT/gdUnit4 non raggiungibili: runner interno `game/tests/run_tests.gd`.
 - **Cosa richiede un dispositivo fisico (T-17, D-09)**: frame time, memoria, termica, batteria, latenza input/audio, leggibilità. Procedura: l'operatore prepara una build di test che esporta un report (testo) con le misure; il proprietario la installa ed esegue lo scenario; i risultati sono salvati in `docs/spikes/` e **fino ad allora la misura è «non eseguita»**.
 - **Regola**: nessun test tecnico è dichiarato superato senza esecuzione reale e registrata.

@@ -1,0 +1,7 @@
+id,file,category,status,notes
+cave_tiles,cave_tiles.png,procedural,draft,"Atlante 16x12 tessere 16x16: pareti (righe 0-7), pavimento, detriti, occlusione, riga 11 vuota"
+player,player.png,procedural,draft,"Protagonista 24x32, 6x6 fotogrammi; ancora (12,31); profilo Est (Ovest = specchio)"
+dig_cracks,dig_cracks.png,procedural,draft,"Crepe di scavo, 3 stadi 16x16"
+crystal,crystal.png,procedural,draft,"Cristalli ciano, 3 varianti 16x24; ancora (8,23)"
+light_lamp,light_lamp.png,procedural,draft,"Maschera PointLight2D lampada 320x320, 6 bande dither Bayer; fuori controllo palette"
+light_glow,light_glow.png,procedural,draft,"Maschera alone 96x96, 3 bande dither Bayer; fuori controllo palette"

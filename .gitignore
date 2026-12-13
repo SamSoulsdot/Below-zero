@@ -1,3 +1,12 @@
 # Configurazione locale di Claude Code (non condivisa)
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Strumenti locali riproducibili (tools/setup_godot.py, tools/setup_lint.py)
+tools/.bin/
+tools/.venv/
+
+# Dati generati da Godot
+game/.godot/
+game/**/*.translation
+__pycache__/

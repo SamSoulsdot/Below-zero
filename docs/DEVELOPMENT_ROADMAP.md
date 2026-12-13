@@ -2,7 +2,7 @@
 
 > Versione 0.2 — baseline (2026-12-13).
 > **Modello operativo**: Claude Code è l'unico operatore [C-36]; il proprietario approva decisioni creative, cambi di direzione e operazioni remote [C-38]. Le stime sono espresse in **sessioni di lavoro** (I-06) e **non** in settimane/persona; sono ordini di grandezza da ricalibrare dopo M1 e M2.
-> **Nessuno spike è stato eseguito e nessun progetto Godot esiste ancora.** Nulla in questo documento è dichiarato verificato.
+> **Stato (2026-12-13): M0 completata nel suo perimetro ambiente; M1 (primo prototipo giocabile) implementata in `game/`, verificata solo nel container.** S0 è «Parziale» (`spikes/S0-ambiente.md`); **S1–S10 non eseguiti**: nessuna misura su dispositivo esiste. Ciò che è verificato e ciò che resta da verificare è in §3.3–3.4; tutto il resto del documento è piano, non verifica.
 > Legenda: **[C-nn]** confermato · **[P-nn]** scelta di progetto con stato nel registro · **[I-nn]** ipotesi · **[T-nn]** verifica tecnica · **[R-nn]** rischio. Registro: `OPEN_QUESTIONS.md`.
 
 ---
@@ -65,7 +65,7 @@ Completata (in attesa di approvazione del proprietario) con la revisione del 202
 
 ### 3.2 M0 — Spike con criteri misurabili
 
-Il progetto Godot viene creato **all'inizio di M0, dopo l'approvazione della baseline**. Ogni spike produce un report in `docs/spikes/Sx-nome.md`.
+Il progetto Godot è stato creato **all'inizio di M0**, dopo l'approvazione della baseline, con l'autorizzazione esplicita del proprietario del 2026-12-13 (`game/`; stato in §3.3). Ogni spike produce un report in `docs/spikes/Sx-nome.md`.
 
 **Formato del report**: data · dispositivo (modello, SoC, RAM, versione Android) o ambiente · versione del motore · metodo · misure (media, p95, massimo) · criterio · **esito** (`Superato` / `Non superato` / `Parziale` / `Non eseguito`) · decisione presa · limiti della misura.
 
@@ -83,9 +83,44 @@ Il progetto Godot viene creato **all'inizio di M0, dopo l'approvazione della bas
 | **S9 Pixel art** [T-06] | Kit di riferimento (1 parete, 1 pavimento, 3 props, protagonista idle/walk, 1 creatura, luce della lampada) in Asset Gym | Checklist ART §12.4 al 100%; leggibilità a 3 celle a 3 luminosità su device; **approvazione del proprietario sul kit in scena (D-05; Q-21 è approvata)** | S6 |
 | **S10 Validatore** [T-15] | Plan + validatore su 1000 seed (desktop) | ≤2 s per plan; ≥99% validi entro 10 tentativi; 0 plan validi con softlock rilevato dal bot | — |
 
-**Altre attività di M0**: repository e struttura progetto, CI (lint, test, export debug), scelta GdUnit4 o GUT [P-40], Writer's Bible v0 (gate G-N1), scheda del dispositivo di riferimento (Q-22).
+**Altre attività di M0**: repository e struttura progetto, CI (lint, test, export debug; richiede push e SDK, non ancora autorizzati), test runner **interno in GDScript** (scelto dal proprietario il 2026-12-13; GUT e gdUnit4 non erano raggiungibili), Writer's Bible v0 (gate G-N1), scheda del dispositivo di riferimento (Q-22).
 **Stima**: 12–20 sessioni [I-06].
 **Uscita (Gate G0)**: tutti gli spike hanno un report con esito; A/B scelte per P-08/P-09/P-29; P-02 congelata; se uno spike critico è «Non superato» si riprogetta prima di proseguire.
+
+### 3.3 Stato di M0 al 2026-12-13 (verificato e non verificato)
+
+**Verificato con esecuzione reale** (container Linux, Godot 4.8-stable; dettagli e limiti in `spikes/S0-ambiente.md`):
+
+| Voce | Esito | Come si ripete |
+|---|---|---|
+| Godot 4.8-stable scaricato e verificato (SHA-512 ufficiale) | OK | `python3 tools/setup_godot.py` |
+| Il progetto `game/` è riconosciuto e importato da Godot 4.8 | OK | `python3 tools/check_game.py` |
+| Scena principale caricata; autoload `Game`/`EventBus` presenti | OK | idem |
+| Runner interno: 25 test, 65 asserzioni; segnala i fallimenti (fixture) | OK | idem |
+| gdlint/gdformat su `game/` | OK | `python3 tools/setup_lint.py`, poi `check_game.py` |
+| Il progetto si apre nell'editor (headless) | OK | idem |
+| Screenshot con display virtuale (Xvfb + Mesa, rendering **software**) | OK | `python3 tools/check_game.py --visual` |
+| Ricostruzione dell'ambiente da una copia senza dati locali | OK (16,3 s) | vedi `game/README.md` |
+
+**Non verificato / non eseguito** (resta da fare; nessuno di questi punti è dichiarato superato):
+
+- **Export Android** e qualunque build installabile: SDK/NDK/build-tools/`adb` assenti, `dl.google.com` non raggiungibile; servono una decisione sulla rete e l'installazione dell'SDK (non autorizzate).
+- **CI** (richiede un push approvato, C-38/Q-23) e firma/keystore (Q-23).
+- **Tutte le misure su dispositivo** (frame time, memoria, termica, latenza di input/audio, leggibilità): dispositivo non identificato (Q-22); spike **S1–S10 non eseguiti**.
+- **Windows/GPU reale**: gli script sono predisposti ma non eseguiti (nessun PC raggiungibile).
+- P-02, P-08, P-09 restano baseline di prototipo; G0 non è raggiunto.
+
+M1 è stata autorizzata dal proprietario il 2026-12-13: stato e limiti in §3.4.
+
+### 3.4 Stato M1 — primo prototipo giocabile (2026-12-13)
+
+Implementato in `game/` e coperto da test automatici (`python3 tools/check_game.py`): miniera procedurale **deterministica** (`gen_version` 1, RNG a interi, chunk 32×32, hash golden), validatore di raggiungibilità, personaggio con movimento a 360° e collisioni su griglia, camera (giocatore al 40%, anticipo, snap al pixel), scavo con durezze H1–H3 e «troppo duro» H4 [B-06], terreno modificato come **delta** persistente (salvataggio atomico con checksum e backup), luce dinamica (lampada con ombre, cristalli turchesi, ambiente scuro, dither e vignettatura), controlli touch a più dita, scala intera del mondo (P-01).
+
+**Verificato**: test automatici headless; screenshot con Xvfb + Mesa (rendering **software**) a 540×1200, 720×1600 e 1080×2400; tempi di generazione/costruzione misurati **solo sulla CPU del container**.
+
+**Non verificato** (nessuno di questi punti è dichiarato superato): qualsiasi prestazione, memoria, termica o consumo su dispositivo; export Android; affidabilità del joystick su touchscreen reale; costo delle luci (S2), della generazione (S4) e del dither su GPU mobile; leggibilità e qualità artistica in scena (spetta al proprietario, D-05, R-20). Il kit grafico è **procedurale, categoria 2 di Q-21, in bozza**, non arte definitiva.
+
+**Revisione indipendente** (agente `qa-reviewer`, opus/high, sola lettura): 5 difetti importanti corretti nella stessa sessione (bersaglio laterale, decadimento dello scavo, rotazione dei salvataggi, salvataggio illeggibile sovrascritto, copertura degli hash golden), con test di regressione. **Restano aperti** (minori, non corretti): collisione con moti > metà collider e collider che parte dentro la roccia (non raggiungibili oggi: serve prima di crolli/macerie, TD §9.4); sali additive al seed (seed adiacenti correlati: richiede `GEN_VERSION` 2); `Rng.mix32` si appoggia all'overflow a 64 bit (identico al riferimento Python su x86_64, **ARM64 non verificato**: spike S4/T-03); sotto i 20 fps il tempo di gioco rallenta (`MAX_STEP`); allocazioni per frame nei percorsi caldi; salvataggio non compresso; contraddizione GDD/TD sul bersaglio (CX-29).
 
 ---
 
@@ -407,7 +442,7 @@ Se, dopo M3, la ricalibrazione (sessioni reali per regione, cadenza del propriet
 
 1. **Il proprietario esamina la baseline** (`OPEN_QUESTIONS.md` §0 e §2). P-26, P-33 e P-37 sono **ratificate (2026-12-13)**; resta consigliata la ratifica di P-13, P-17, P-27.
 2. **Il proprietario risponde** a Q-22 (identificare il dispositivo fisico primario e la cadenza di test; requisito provvisorio già registrato). Q-21 è approvata; Q-23 (account store, firma, distribuzione, visibilità del repository, Writer's Bible) resta aperta e rinviata. Q-02, Q-03, Q-05, Q-06, Q-07 non bloccano M0.
-3. **Approvazione esplicita** per il push del branch e per la creazione del progetto Godot (inizio di M0) [C-38].
-4. Avvio di **M0**: S0 (ambiente) per primo; poi S1–S10 secondo dipendenze.
+3. ~~Approvazione per la creazione del progetto Godot~~: **concessa il 2026-12-13** (M0). Resta **da approvare esplicitamente** il push del branch [C-38], oltre alle decisioni su rete/SDK Android (§3.3).
+4. **M0 completata, M1 implementata come prototipo** (§3.4): S0 (ambiente) è «Parziale» (§3.3); S1–S10 restano non eseguiti e richiedono dispositivo o nuova autorizzazione. Il prossimo passo è la valutazione del prototipo da parte del proprietario (D-05, G1).
 5. **Writer's Bible v0** (gate G-N1) in parallelo a M0.
 6. **Specificare nel GDD il canale di comunicazione a due vie** con sorgente anonima [P-26], prima di M3: è un compito di design, non una decisione (la natura della sorgente resta non definita e non rivelata; il canale non risolve DQ-2 né anticipa N-11). Il costo stimato (R-01) non è un requisito approvato.

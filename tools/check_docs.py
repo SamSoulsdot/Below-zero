@@ -260,20 +260,27 @@ def main():
                     warn(f"{f.name}:{block[0][0]}: tabella con numero di colonne non uniforme")
                 block = []
 
-    # 10. nessuno spike dichiarato superato senza report
+    # 10. nessuno spike dichiarato superato senza il proprio report (docs/spikes/Sn-*.md)
     spikes = DOCS / "spikes"
-    reports = list(spikes.glob("S*.md")) if spikes.exists() else []
-    if not reports:
-        spike_ok = re.compile(r"\bS(?:10|\d)\b.*\b(superat[oa]|passat[oa]|verificat[oa]|completat[oa] con successo)\b", re.I)
-        spike_neg = re.compile(r"\b(non (?:è |sono |ancora )?(?:stat[oa] |ancora )?(?:eseguit|superat|verificat)|nessuno spike|finché|prima che|quando|se |criteri|cosa significa)", re.I)
-        for f in files:
-            for ln, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-                if spike_ok.search(line) and not spike_neg.search(line):
-                    err(f"{f.relative_to(ROOT)}:{ln}: spike dichiarato superato senza report in docs/spikes/")
-        for i in range(1, 18):
-            row = defined.get(f"T-{i:02d}")
-            if row and re.search(r"\b(Superato|Verificato)\b", row[-1] if row else "") and "Da verificare" not in " ".join(row):
-                err(f"T-{i:02d}: dichiarata verificata senza report")
+    reported = set()
+    if spikes.exists():
+        for rp in spikes.glob("S*.md"):
+            m = re.match(r"S(\d+)-", rp.name)
+            if m:
+                reported.add(int(m.group(1)))
+    spike_ok = re.compile(r"\bS(?:10|\d)\b.*\b(superat[oa]|passat[oa]|verificat[oa]|completat[oa] con successo)\b", re.I)
+    spike_neg = re.compile(r"\b(non (?:è |sono |ancora )?(?:stat[oa] |ancora )?(?:eseguit|superat|verificat)|nessuno spike|finché|prima che|quando|se |criteri|cosa significa)", re.I)
+    for f in files:
+        for ln, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if spike_ok.search(line) and not spike_neg.search(line):
+                ids = {int(x) for x in re.findall(r"\bS(10|\d)\b", line)}
+                missing = sorted(ids - reported)
+                if missing:
+                    err(f"{f.relative_to(ROOT)}:{ln}: spike dichiarato superato senza report in docs/spikes/ (S{missing[0]})")
+    for i in range(1, 18):
+        row = defined.get(f"T-{i:02d}")
+        if row and re.search(r"\b(Superato|Verificato)\b", row[-1] if row else "") and "Da verificare" not in " ".join(row):
+            err(f"T-{i:02d}: dichiarata verificata senza report")
 
     # 11. configurazione Claude Code
     for rel in ["CLAUDE.md", ".claude/settings.json", ".claude/agents/implementation.md",
@@ -327,11 +334,13 @@ def main():
         if not re.search(rf"^model: {mdl}$", t, re.M) or not re.search(rf"^effort: {eff}$", t, re.M):
             err(f"{name}.md: mappatura attesa {mdl}/{eff} (C-37)")
 
-    # 12. nessun progetto Godot / codice di gioco in questa fase
+    # 12. il progetto Godot esiste solo in game/ (M0 autorizzata il 2026-12-13)
+    skip = {".git", ".godot", ".bin", ".venv"}
     for pat in ("project.godot", "*.gd"):
-        found = [p for p in ROOT.rglob(pat) if ".git" not in p.parts]
+        found = [p for p in ROOT.rglob(pat)
+                 if not skip & set(p.parts) and (not p.relative_to(ROOT).parts or p.relative_to(ROOT).parts[0] != "game")]
         if found:
-            err(f"trovato {pat}: nessun codice/progetto prima dell'approvazione ({found[0]})")
+            err(f"trovato {pat} fuori da game/: il progetto Godot vive solo in game/ ({found[0]})")
 
     return report(len(defined), len(files))
 

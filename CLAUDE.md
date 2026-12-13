@@ -1,6 +1,6 @@
 # BELOW ZERO — Istruzioni di progetto per Claude Code
 
-Avventura narrativa horror-mystery per Android (portrait, single-player, offline), 2D top-down in pixel art, Godot 4 + GDScript. Stato: **pre-produzione, baseline documentale v0.2. Non esiste ancora un progetto Godot e non va creato finché il proprietario non lo approva** (inizio di M0).
+Avventura narrativa horror-mystery per Android (portrait, single-player, offline), 2D top-down in pixel art, Godot 4 + GDScript. Stato: **baseline documentale v0.2.4 consolidata; M0 (ambiente) completata il 2026-12-13; M1 (primo prototipo giocabile) autorizzata dal proprietario e implementata il 2026-12-13**. Il progetto Godot è in `game/` (Godot 4.8-stable, renderer Compatibility, runner di test interno): miniera procedurale deterministica, personaggio, camera, scavo persistente, luci dinamiche, controlli touch, salvataggio. **Verificato solo nel container** (headless e rendering software): nessuna misura su dispositivo, export Android non eseguito, spike S1–S10 non eseguiti. Il giudizio sul kit artistico (D-05) spetta al proprietario in scena. Stato verificato e limiti: `docs/DEVELOPMENT_ROADMAP.md` §3.3–3.4, `docs/spikes/S0-ambiente.md` e `game/README.md`.
 
 ## Chi decide
 
@@ -31,7 +31,7 @@ Usa **solo alias verificati**: `opus`, `sonnet`, `haiku` (i nomi/versioni non si
 | Implementazione di sistemi già specificati, refactoring circoscritti, UI, gameplay ordinario, test, bug con causa nota | **sonnet / medium** → agente `implementation` |
 | Revisione indipendente di codice e test | **opus / high** per parti critiche (determinismo, salvataggi, generazione, narrativa); `sonnet` per le ordinarie → agente `qa-reviewer` (può essere sovrascritto per invocazione) |
 | Controlli meccanici, log, ricerca di riferimenti, coerenza documentale semplice | **haiku / low** → agente `documentation-auditor`, oltre a script |
-| Controlli deterministici | Strumenti automatici (`tools/check_docs.py`, lint, test) prima di qualsiasi agente |
+| Controlli deterministici | Strumenti automatici (`tools/check_docs.py`, `tools/check_game.py`, lint, test) prima di qualsiasi agente |
 
 Regole:
 1. Non usare Opus/high per attività banali; non sacrificare la qualità per risparmiare token.
@@ -52,7 +52,7 @@ Regole:
 
 - Regole dettagliate: `.claude/rules/architecture.md`, `coding-standards.md`, `quality-gates.md`.
 - **Nessun test tecnico è dichiarato superato senza esecuzione reale e registrata.** Le misure su dispositivo (spike S0–S10) restano «non eseguite» finché non esiste un report in `docs/spikes/`.
-- Dopo ogni modifica ai documenti esegui `python3 tools/check_docs.py` e correggi tutte le segnalazioni.
+- Dopo ogni modifica ai documenti esegui `python3 tools/check_docs.py` e correggi tutte le segnalazioni; dopo ogni modifica a `game/` esegui `python3 tools/check_game.py` (0 controlli falliti). Ambiente: `game/README.md`.
 - Ogni modifica a una decisione aggiorna prima il registro, poi i documenti coinvolti, nella stessa sessione.
 
 ## Mappa dei documenti
