@@ -84,7 +84,8 @@ jobs:
             "$GITHUB_WORKSPACE/build/below-zero-debug-arm64.apk" 2>&1 | tee ../build/export.log
           "$GODOT" --headless --path . --export-debug "Android Debug x86_64 (smoke test emulatore)" \
             "$GITHUB_WORKSPACE/build/smoke/below-zero-debug-x86_64.apk" 2>&1 | tee -a ../build/export.log
-          if grep -E "^(ERROR|SCRIPT ERROR)|unsigned" ../build/export.log; then
+          # «No project icon specified»: nessuna icona personalizzata (Q-26), Godot usa quella predefinita.
+          if grep -E "^(ERROR|SCRIPT ERROR)|unsigned" ../build/export.log | grep -v "No project icon specified"; then
             echo "L'export ha riportato errori o firma mancante"; exit 1
           fi
 
