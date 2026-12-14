@@ -7,6 +7,11 @@ const ITALIAN: Dictionary[StringName, String] = {
 	&"ui.settings.reduce_effects": "Riduci effetti (sfarfallio, impulsi)",
 	&"ui.settings.hud_scale": "Scala HUD",
 	&"ui.settings.close": "Chiudi",
+	&"ui.settings.volume_master": "Volume generale",
+	&"ui.settings.volume_music": "Musica",
+	&"ui.settings.volume_effects": "Effetti",
+	&"ui.settings.new_expedition": "Nuova spedizione",
+	&"ui.settings.new_expedition_confirm": "Conferma: il mondo attuale viene archiviato",
 }
 
 static var _installed: bool = false

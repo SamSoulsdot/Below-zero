@@ -57,14 +57,16 @@ $GODOT --path game -- --seed=1234       # altro mondo (stesso seed = stesso mond
 | Correre | Maiusc | pulsante turchese (doppia freccia) |
 | Estrarre da un giacimento / recuperare uno zaino lasciato | E / Spazio (tenuto, azione contestuale) | pulsante ambra |
 | Posare un puntello (davanti a sé) | Q | pulsante piccolo sopra il pulsante di scavo |
-| Impostazioni (effetti ridotti, scala HUD 80–150%) | clic sul pulsante a tre barre | pulsante a tre barre in alto a destra |
+| Impostazioni (effetti ridotti, scala HUD 80–150%, volumi, nuova spedizione) | clic sul pulsante a tre barre | pulsante a tre barre in alto a destra |
 | Salvare / azzerare il mondo / evento orrorifico (solo build di debug) | F5 / F9 / F6 | — |
 
 Il personaggio scava la cella davanti a sé (la direzione è l'ultima di movimento); tenendo premuto lo scavo resta
 fermo e orienta lo sguardo con lo stick. Il piccone base scava le durezze H1–H3; H4 produce scintille («troppo duro»).
-Il salvataggio automatico avviene ogni ≈3 minuti [B-18], a ogni evento importante (morte, crollo, puntello, recupero dello zaino), in pausa/perdita del focus e alla chiusura (formato 2: mondo modificato, giacimenti esauriti, statistiche, zaino, zaini lasciati, puntelli).
+Il salvataggio automatico avviene ogni ≈3 minuti [B-18], a ogni evento importante (morte, crollo, puntello, recupero dello zaino), in pausa/perdita del focus, al cambio di livello e alla chiusura (formato 3: livello attivo, piano congelato, mondo modificato e giacimenti esauriti per livello, statistiche, zaino, zaini lasciati con il loro livello, puntelli, creatura). I salvataggi precedenti (formato 2, `gen_version` 2) si caricano e continuano nel mondo a un livello con cui sono nati (Q-19); «Nuova spedizione» nelle impostazioni (due tocchi) archivia il salvataggio (`.prev`, poi `.prev2`…; mai sovrascritto) e avvia un mondo nuovo a due livelli, per ora con lo stesso seme predefinito.
 
 Giocare M2: i giacimenti (vene ocra con scintillii) si estraggono tenendo premuta l'azione davanti a essi; le zone con crepe sul pavimento sono **fragili** (scavare vicino provoca un crollo dopo un avviso di 3 s: i puntelli lo evitano); se Salute arriva a 0 si torna alla base e lo zaino resta nel punto della morte (freccia al bordo dello schermo, tenere premuto l'azione sullo zaino per recuperarlo); la creatura alta nella camera lontana si ritira se la lampada la illumina (cono verso cui si guarda) e colpisce dopo un annuncio di 0,7 s.
+
+Due livelli (ciclo 2, `gen_version` 3): il mondo nasce dal mini-piano (`world/plan/`, 22–26 nodi). In una camera del livello 0 c'è un pozzo con una scala: vicino al pozzo il pulsante d'azione mostra la scala e, tenuto premuto ≈0,6 s, si scende; al livello 1 si arriva alla stessa (x, y) e dal piede della scala si risale allo stesso modo. Le modifiche di ciascun livello restano; morendo al livello 1 lo zaino resta lì e si torna alla stazione del livello 0. La creatura di M2 vive solo nel livello 0.
 
 Screenshot di uno scenario automatico (cammino, scavo a stadi, cristalli; rendering **software**, non indica le prestazioni):
 
@@ -76,7 +78,7 @@ xvfb-run -a -s "-screen 0 540x1200x24" $GODOT --path game --rendering-driver ope
 Il kit grafico (`assets/art/`) è prodotto da `tools/art/` (`python3 tools/art/gen_kit.py`; `check_kit.py` lo verifica):
 è **procedurale, categoria 2 di Q-21, in bozza**; il giudizio finale è del proprietario in scena (D-05).
 
-## Build Android di debug (predisposta, non ancora eseguita)
+## Build Android di debug
 
 `game/export_presets.cfg` (preset «Android Debug», arm64-v8a, Compatibility, portrait, senza Gradle) e
 `.github/workflows/android-debug.yml` compilano un APK **di debug** per le prove su dispositivo: controlli
@@ -84,15 +86,15 @@ Il kit grafico (`assets/art/`) è prodotto da `tools/art/` (`python3 tools/art/g
 (`tools/android/verify_apk.py`: ZIP, package, ABI, orientamento, renderer, firma) → Artifact; un secondo job prova
 l'avvio su emulatore x86_64 (GPU software, nessuna prestazione). Il job `publish-apk` allega il pacchetto (APK, sha256, report, esito e screenshot dell'emulatore) come **nota Git** `refs/notes/apk` al commit sorgente, senza branch: si recupera con `git fetch origin +refs/notes/apk:refs/notes/apk` e `git cat-file blob "$(git notes --ref=apk list <commit>)"`; il repository è pubblico, quindi l'APK di debug lo è. Il test su emulatore usa ANGLE (`-gpu swangle_indirect`) e fallisce se uno shader non si collega o se la sonda di rendering `RENDER_CHECK` (build di debug, `core/render_probe.gd`) non vede disegnato un elemento 2D illuminato. Nessun segreto: la chiave di firma è effimera, quindi
 una nuova build va installata dopo aver **disinstallato** la precedente. Identificativo, versione e firma sono
-provvisori (**Q-26**; la firma di release è in Q-23). Finché la pipeline non è eseguita in CI e l'APK non è provato su un
-dispositivo, **nulla di Android è verificato**: `tools/test_android_tools.py` prova solo i parser.
+provvisori (**Q-26**; la firma di release è in Q-23). La pipeline è eseguita in CI e l'APK è provato **solo su emulatore**: su un
+dispositivo reale **nulla è verificato**; `tools/test_android_tools.py` prova i parser.
 
 ## Struttura
 
 `core/` (autoload `Game`, `EventBus`; `Rng`, `ViewScale`) · `world/gen/` (generazione pura e validatore) · `world/runtime/`
 (`WorldModel`, `ChunkData`, delta, salvataggio, collisioni, viste dei chunk, tileset) · `world/fx/` (effetti di scavo) ·
 `world/world_root.gd` (grafo di nodi, luci, autosalvataggio) · `player/` (input, cinematica, scavo, camera, `Player`) ·
-`ui/` (controlli touch, HUD, pannello impostazioni) · `systems/` (statistiche, zaino, crolli, zaini lasciati, tensione) · `creatures/` (cervello, mappa di distanze, attore) · `shaders/` (post-elaborazione) · `assets/art/` · `tests/` (unit, fixtures, integration).
+`ui/` (controlli touch, HUD, pannello impostazioni) · `systems/` (statistiche, zaino, crolli, zaini lasciati, tensione) · `creatures/` (cervello, mappa di distanze, attore) · `shaders/` (post-elaborazione, materiale del contenitore del viewport) · `world/plan/` (mini-piano) · `assets/art/` · `tests/` (unit, fixtures, integration).
 Le altre cartelle di `docs/TECHNICAL_DESIGN.md` §2.5 contengono solo `.gitkeep`.
 
 `main.tscn`: `SubViewportContainer` (NEAREST, scala intera `k` da `ViewScale`, P-01) con `SubViewport` dove vive
@@ -100,10 +102,10 @@ Le altre cartelle di `docs/TECHNICAL_DESIGN.md` §2.5 contengono solo `.gitkeep`
 
 ## Limiti noti
 
-- **Export Android non eseguito nel container**: mancano SDK/NDK/build-tools e `dl.google.com` non è raggiungibile; la pipeline in `.github/workflows/` è predisposta ma non ancora eseguita (vedi sopra).
+- **Export Android solo in CI**: nel container mancano SDK/NDK/build-tools e `dl.google.com` non è raggiungibile; l'APK è costruito dalla pipeline in `.github/workflows/` e provato solo su emulatore (vedi sopra).
 - Nessuna misura su dispositivo; ogni prestazione resta «non eseguita» (spike S1–S10). I tempi misurati nel container
   (generazione ≈6 ms/chunk, costruzione vista ≈3 ms/chunk headless) **non** valgono per un telefono.
 - Controlli touch verificati con eventi simulati e con il mouse emulato, **non** su touchscreen reale.
-- **Audio solo segnaposto** generato dal codice (nessuna musica, volumi separati non ancora nel pannello); nessun menu principale; scena narrativa **non implementata**; il mini-piano a 2 livelli con connettore verticale esiste solo come dati (`world/plan/`, garanzie sul grafo, non sulla geometria scavata): non è integrato nei chunk e non è giocabile. Tutti i valori di bilanciamento (B-xx) sono provvisori. Q-24 (luce direzionale vs lampada circolare) e Q-25 (scavo di un giacimento intatto, P-35) sono aperte.
+- **Audio solo segnaposto** generato dal codice (nessuna musica: il cursore «Musica» regola un bus vuoto, Q-06); nessun menu principale; scena narrativa **non implementata**. Due livelli giocabili dal mini-piano: raggiungibilità verificata sulla geometria reale (200 seed) e percorsa camminando su 5 seed, non su dispositivo; nessuna transizione animata oltre una dissolvenza; i nodi landmark sono solo camere (nessun modulo autoriale). Tutti i valori di bilanciamento (B-xx) sono provvisori. Q-24 (luce direzionale vs lampada circolare) e Q-25 (scavo di un giacimento intatto, P-35) sono aperte.
 - Una sola sezione di mondo (4×6 chunk = 128×192 celle) per il prototipo; le viste dei chunk non usano ancora un pool.
-- Sfarfallio della lampada ≤ 2,3 Hz; effetti ridotti e scala HUD si cambiano dal pannello impostazioni (salvati in `user://settings.cfg`); i volumi separati non esistono (nessun audio).
+- Sfarfallio della lampada ≤ 2,3 Hz; effetti ridotti, scala HUD e volumi (generale, musica, effetti) si cambiano dal pannello impostazioni (salvati in `user://settings.cfg`).

@@ -10,6 +10,7 @@ extends Node
 const BUS_MASTER: StringName = &"Master"
 const BUS_SFX: StringName = &"SFX"
 const BUS_AMBIENCE: StringName = &"Ambience"
+const BUS_MUSIC: StringName = &"Music"
 const POOL_SIZE: int = 6
 ## Attenuazione lineare degli effetti aggressivi con `reduced_effects` (circa -8 dB).
 const REDUCED_GAIN: float = 0.4
@@ -84,14 +85,24 @@ func is_cached(id: StringName) -> bool:
 	return _cache.has(id)
 
 
-## Crea i bus SFX e Ambience (verso Master) se mancano; idempotente.
+## Crea i bus SFX, Ambience e Music (verso Master) se mancano; idempotente.
+## Music: oggi non c'è musica (Q-06 aperta); il bus e il cursore esistono comunque (C-34).
 static func ensure_buses() -> void:
-	for bus_name: StringName in [BUS_SFX, BUS_AMBIENCE]:
+	for bus_name: StringName in [BUS_SFX, BUS_AMBIENCE, BUS_MUSIC]:
 		if AudioServer.get_bus_index(bus_name) == -1:
 			AudioServer.add_bus()
 			var index: int = AudioServer.bus_count - 1
 			AudioServer.set_bus_name(index, bus_name)
 			AudioServer.set_bus_send(index, BUS_MASTER)
+
+
+## Applica i tre volumi: Master, Music ed effetti (SFX e Ambience insieme); 0 = muto.
+static func apply_volumes(settings: GameSettings) -> void:
+	ensure_buses()
+	set_bus_volume_linear(BUS_MASTER, settings.master_volume)
+	set_bus_volume_linear(BUS_MUSIC, settings.music_volume)
+	set_bus_volume_linear(BUS_SFX, settings.effects_volume)
+	set_bus_volume_linear(BUS_AMBIENCE, settings.effects_volume)
 
 
 ## Volume lineare 0–1 di un bus (clamp); 0 = muto. False se il bus non esiste.

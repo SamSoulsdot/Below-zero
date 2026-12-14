@@ -1,23 +1,203 @@
+# gdlint: disable=max-public-methods
 class_name WorldModel
 extends RefCounted
-## Il mondo come dato puro: seed, disposizione, chunk generati e modifiche.
+## Il mondo come dato puro: seed, piano, disposizione, chunk generati e modifiche.
 ##
 ## Nessun nodo: si può usare e testare headless. Le viste (`ChunkManager`) leggono
 ## da qui. Il terreno di una cella è `generato ⊕ delta`; i chunk si generano alla
-## prima richiesta e restano in cache (la sezione di M1 è piccola).
+## prima richiesta e restano in cache.
+##
+## gen_version 2: un solo livello (layout «legacy»). gen_version 3: due livelli costruiti
+## dal `WorldPlan` (TECHNICAL_DESIGN §7.6): coordinate comuni (x, y, z), un solo livello
+## attivo, pozzo sulla stessa (x, y). Ogni livello ha layout, delta e cache di chunk
+## propri; `set_level` cambia solo il livello attivo e non rigenera ciò che è in cache.
+## Tutte le interrogazioni sulle celle operano sul livello attivo.
 
+## Emesso per ogni modifica di una cella del livello attivo.
 signal cell_changed(cell: Vector2i, terrain: int)
+## Emesso quando cambia il livello attivo.
+signal level_changed(level: int)
+
+## Raggio (Chebyshev, celle) della zona del pozzo: il pozzo è largo 3 celle.
+const SHAFT_ZONE_RADIUS: int = 1
 
 var world_seed: int
+var gen_version: int
+## Piano del mondo (null in gen 2).
+var plan: WorldPlan
+## Livello attivo.
+var level: int = 0
+## Layout del livello attivo.
 var layout: WorldLayout
+## Delta del livello attivo.
 var deltas: DeltaStore = DeltaStore.new()
 
-var _chunks: Dictionary[Vector2i, ChunkData] = {}
+var _layouts: Array[WorldLayout] = []
+var _stores: Array[DeltaStore] = []
+## Cache dei chunk per livello (il livello attivo usa `_chunks`, alias dell'elemento).
+var _caches: Array[Dictionary] = []
+var _chunks: Dictionary = {}
 
 
-func _init(seed_value: int = WorldParams.DEFAULT_SEED) -> void:
+## `frozen_plan` è il piano salvato con la partita (gen 3): se manca viene generato da
+## `seed_value`; se ha un seed diverso è un errore e il piano viene rigenerato.
+func _init(
+	seed_value: int = WorldParams.DEFAULT_SEED,
+	gen: int = WorldParams.GEN_VERSION,
+	frozen_plan: WorldPlan = null
+) -> void:
 	world_seed = seed_value & Rng.MASK32
-	layout = WorldLayout.new(world_seed)
+	gen_version = gen
+	if not WorldParams.is_supported_gen(gen):
+		push_error(
+			(
+				"WorldModel: gen_version %d non supportata, uso la %d"
+				% [gen, WorldParams.LEGACY_GEN_VERSION]
+			)
+		)
+		gen_version = WorldParams.LEGACY_GEN_VERSION
+	if gen_version == WorldParams.LEGACY_GEN_VERSION:
+		_layouts.append(WorldLayout.new(world_seed))
+	else:
+		plan = frozen_plan
+		if plan != null and not plan_matches_seed(plan, world_seed):
+			push_error(
+				"WorldModel: il piano ha un seed diverso (%d), lo rigenero" % plan.world_seed
+			)
+			plan = null
+		if plan == null:
+			plan = WorldPlan.generate(world_seed)
+		for z: int in WorldPlan.LEVEL_COUNT:
+			_layouts.append(WorldLayout.from_plan(plan, z))
+	for z: int in _layouts.size():
+		_stores.append(DeltaStore.new())
+		_caches.append({})
+	layout = _layouts[0]
+	deltas = _stores[0]
+	_chunks = _caches[0]
+
+
+## True se `candidate` è il piano di `seed_value` (stesso seed a 32 bit).
+static func plan_matches_seed(candidate: WorldPlan, seed_value: int) -> bool:
+	return candidate != null and candidate.world_seed == (seed_value & Rng.MASK32)
+
+
+## Numero di livelli: 1 (gen 2) o 2 (gen 3).
+func level_count() -> int:
+	return _layouts.size()
+
+
+## Layout del livello `z` (null se non esiste).
+func layout_of(z: int) -> WorldLayout:
+	if z < 0 or z >= _layouts.size():
+		return null
+	return _layouts[z]
+
+
+## Delta del livello `z` (null se non esiste).
+func deltas_of(z: int) -> DeltaStore:
+	if z < 0 or z >= _stores.size():
+		return null
+	if z == level:
+		return deltas
+	return _stores[z]
+
+
+## Cambia il livello attivo: i dati dell'altro livello restano in cache. Emette
+## `level_changed` solo se il livello cambia davvero.
+func set_level(z: int) -> void:
+	if z < 0 or z >= _layouts.size():
+		push_warning("WorldModel.set_level: livello %d inesistente, ignorato" % z)
+		return
+	if z == level:
+		return
+	_stores[level] = deltas
+	_caches[level] = _chunks
+	level = z
+	layout = _layouts[z]
+	deltas = _stores[z]
+	_chunks = _caches[z]
+	level_changed.emit(z)
+
+
+## True se il livello attivo ha un pozzo.
+func has_shaft() -> bool:
+	return layout.has_shaft()
+
+
+## Cella del pozzo sul livello attivo (`WorldLayout.NO_SHAFT` se assente).
+func shaft_cell() -> Vector2i:
+	return layout.shaft_cell
+
+
+## Centro della cella del pozzo, in pixel (`Vector2.ZERO` se assente).
+func shaft_position() -> Vector2:
+	if not layout.has_shaft():
+		return Vector2.ZERO
+	return WorldParams.cell_center(layout.shaft_cell)
+
+
+## Livello raggiunto dal pozzo del livello attivo (-1 se nessuno).
+func other_level() -> int:
+	if plan == null or not layout.has_shaft():
+		return -1
+	var edge: PlanEdge = plan.shaft_edge()
+	if edge == null:
+		return -1
+	var a: PlanNode = plan.node_at(edge.a)
+	var b: PlanNode = plan.node_at(edge.b)
+	if a == null or b == null:
+		return -1
+	if a.level == level:
+		return b.level
+	if b.level == level:
+		return a.level
+	return -1
+
+
+## True se la cella è entro `SHAFT_ZONE_RADIUS` (Chebyshev) dal pozzo del livello attivo.
+func is_shaft_zone(cell: Vector2i) -> bool:
+	if not layout.has_shaft():
+		return false
+	var d: Vector2i = cell - layout.shaft_cell
+	return maxi(absi(d.x), absi(d.y)) <= SHAFT_ZONE_RADIUS
+
+
+## Partenza del livello 0 (la stazione), qualunque sia il livello attivo: punto di respawn.
+func station_position() -> Vector2:
+	return WorldParams.cell_center(_layouts[0].spawn_cell)
+
+
+## Sostituisce i delta di tutti i livelli (uno per livello) e svuota le cache. False, senza
+## modificare nulla, se il numero di store non coincide con `level_count()`.
+func load_level_deltas(stores: Array[DeltaStore]) -> bool:
+	if stores.size() != _layouts.size():
+		return false
+	for store: DeltaStore in stores:
+		if store == null:
+			return false
+	_stores.clear()
+	for store: DeltaStore in stores:
+		_stores.append(store)
+	deltas = _stores[level]
+	for z: int in _caches.size():
+		_caches[z] = {}
+	_chunks = _caches[level]
+	return true
+
+
+## True se un qualunque livello ha modifiche non salvate.
+func is_dirty() -> bool:
+	for z: int in _stores.size():
+		if deltas_of(z).is_dirty():
+			return true
+	return false
+
+
+## Segna come salvate le modifiche di tutti i livelli.
+func mark_clean() -> void:
+	for z: int in _stores.size():
+		deltas_of(z).mark_clean()
 
 
 ## Chunk `key` con le modifiche applicate (generato e messo in cache se serve).
@@ -102,12 +282,14 @@ func set_terrain(cell: Vector2i, terrain: int) -> void:
 	cell_changed.emit(cell, terrain)
 
 
-## Sostituisce lo store delle modifiche (caricamento) e scarta i chunk in cache.
+## Sostituisce lo store delle modifiche del livello attivo (caricamento) e ne scarta i
+## chunk in cache.
 func load_deltas(store: DeltaStore) -> void:
 	deltas = store
+	_stores[level] = store
 	_chunks.clear()
 
 
-## Posizione di partenza del giocatore (piedi), in pixel.
+## Posizione di partenza del livello attivo (piedi), in pixel.
 func spawn_position() -> Vector2:
 	return WorldParams.cell_center(layout.spawn_cell)

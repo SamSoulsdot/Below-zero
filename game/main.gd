@@ -11,6 +11,10 @@ const BOOT_MARKER: String = "BOOT_OK main_scene_ready"
 const SAVE_PATH: String = "user://saves/world_slot1.bzw"
 ## Attesa prima dell'autocontrollo di rendering (solo debug, vedi `RenderProbe`).
 const RENDER_CHECK_DELAY_S: float = 2.5
+## Post-elaborazione applicata al contenitore del viewport: campiona la texture del mondo
+## senza copia del backbuffer (più leggera su mobile del vecchio ColorRect con
+## `hint_screen_texture` dentro il viewport).
+const POSTFX_SHADER: String = "res://shaders/postfx_view.gdshader"
 
 var world_root: WorldRoot
 var touch_controls: TouchControls
@@ -51,7 +55,12 @@ func _ready() -> void:
 	settings_panel.load_values(settings)
 	settings_panel.settings_changed.connect(_on_settings_changed)
 	settings_panel.visibility_toggled.connect(_on_settings_toggled)
+	settings_panel.new_expedition_requested.connect(_on_new_expedition)
 	world_root.apply_settings(settings)
+	AudioDirector.apply_volumes(settings)
+	var postfx: ShaderMaterial = ShaderMaterial.new()
+	postfx.shader = load(POSTFX_SHADER) as Shader
+	_container.material = postfx
 	get_window().size_changed.connect(_apply_scale)
 	_apply_scale()
 	if OS.is_debug_build():
@@ -64,7 +73,22 @@ func _on_settings_changed(changed: GameSettings) -> void:
 	settings = changed
 	hud.set_hud_scale(settings.hud_scale)
 	world_root.apply_settings(settings)
+	AudioDirector.apply_volumes(settings)
 	EventBus.setting_changed.emit(&"accessibility")
+
+
+## Nuova spedizione: il salvataggio attuale viene archiviato (mai cancellato) e la scena
+## riparte con un mondo nuovo della versione corrente (due livelli).
+func _on_new_expedition() -> void:
+	var path: String = world_root.save_path
+	world_root.save_path = ""
+	if path != "":
+		var error: Error = WorldSave.archive(path)
+		if error != OK:
+			push_warning("Archiviazione non riuscita: %s" % error_string(error))
+			world_root.save_path = path
+			return
+	get_tree().reload_current_scene()
 
 
 ## Il mondo resta in pausa mentre il pannello è aperto.

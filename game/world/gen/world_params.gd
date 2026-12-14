@@ -1,11 +1,18 @@
 class_name WorldParams
 extends RefCounted
-## Parametri fissi del mondo di M1 (una sezione di miniera limitata).
+## Parametri fissi del mondo (una sezione di miniera limitata per livello).
 ##
 ## Cambiare un valore che entra nella generazione richiede di incrementare
 ## `GEN_VERSION` (TECHNICAL_DESIGN §6.9) e di rigenerare gli hash golden dei test.
+##
+## Versioni (Q-19): la 2 è il mondo a un livello di M1 (`WorldLayout` «legacy»), che
+## continua a servire le campagne esistenti e non deve cambiare di un bit; la 3 è il
+## mondo a due livelli costruito dal `WorldPlan` (nuove partite).
 
-const GEN_VERSION: int = 2
+## Versione di generazione delle nuove partite.
+const GEN_VERSION: int = 3
+## Versione del mondo a un livello, ancora supportata per i salvataggi esistenti.
+const LEGACY_GEN_VERSION: int = 2
 const DEFAULT_SEED: int = 20261213
 
 ## Lato di un chunk in celle (P-05) e di una cella in pixel logici (ART §2.1).
@@ -20,6 +27,22 @@ const SECTION_CELLS: Vector2i = Vector2i(128, 192)
 const BEDROCK_RING: int = 2
 
 const WAYPOINT_COUNT: int = 9
+## Flusso di hash che separa il rumore dei livelli successivi al primo.
+const STREAM_LEVEL_NOISE: int = 0x4C564C
+
+
+## True per le versioni di generazione che questo codice sa ricostruire (2 e 3).
+static func is_supported_gen(version: int) -> bool:
+	return version == LEGACY_GEN_VERSION or version == GEN_VERSION
+
+
+## Seed del rumore del livello `level`: il livello 0 usa il seed del mondo (a 32 bit),
+## gli altri un hash a interi di `(seed, livello)`. Indipendente dall'ordine di visita.
+static func level_noise_seed(world_seed: int, level: int) -> int:
+	var masked: int = world_seed & Rng.MASK32
+	if level == 0:
+		return masked
+	return Rng.hash2(masked, STREAM_LEVEL_NOISE, level)
 
 
 ## Chunk che contiene la cella (divisione intera per difetto, valida anche per negativi).

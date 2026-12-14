@@ -225,8 +225,8 @@ func test_state_round_trips_through_the_save_file() -> void:
 func test_corrupt_state_makes_the_save_unreadable_instead_of_loading_garbage() -> void:
 	var payload: Dictionary = {
 		"magic": WorldSave.MAGIC,
-		"format": WorldSave.FORMAT_VERSION,
-		"gen_version": WorldParams.GEN_VERSION,
+		"format": WorldSave.LEGACY_FORMAT_VERSION,
+		"gen_version": WorldParams.LEGACY_GEN_VERSION,
 		"seed": 1,
 		"delta": PackedInt32Array(),
 		"deposits": PackedInt32Array(),

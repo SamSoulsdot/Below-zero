@@ -50,6 +50,8 @@ static func generate(layout: WorldLayout, key: Vector2i) -> ChunkData:
 	var side: int = size + 2 * HALO
 	var halo: PackedByteArray = _base_halo(layout, origin, side)
 	_carve_corridors(layout, halo, origin, side)
+	if layout.has_shaft():
+		_carve_shaft(layout, halo, origin, side)
 	for y: int in size:
 		for x: int in size:
 			var index: int = y * size + x
@@ -200,6 +202,23 @@ static func _carve_corridors(
 				if dx * dx + dy * dy > r * r:
 					continue
 				_open_cell(halo, low, side, cx + dx, cy + dy)
+
+
+## Disco aperto garantito attorno al pozzo (stessa area su ogni livello).
+static func _carve_shaft(
+	layout: WorldLayout, halo: PackedByteArray, origin: Vector2i, side: int
+) -> void:
+	var low: Vector2i = origin - Vector2i(HALO, HALO)
+	var r: int = WorldLayout.SHAFT_OPEN_RADIUS
+	var center: Vector2i = layout.shaft_cell
+	if center.x + r < low.x or center.x - r >= low.x + side:
+		return
+	if center.y + r < low.y or center.y - r >= low.y + side:
+		return
+	for dy: int in range(-r, r + 1):
+		for dx: int in range(-r, r + 1):
+			if dx * dx + dy * dy <= r * r:
+				_open_cell(halo, low, side, center.x + dx, center.y + dy)
 
 
 static func _open_cell(halo: PackedByteArray, low: Vector2i, side: int, x: int, y: int) -> void:

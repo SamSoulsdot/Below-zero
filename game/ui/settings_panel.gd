@@ -6,8 +6,16 @@ extends Control
 
 signal settings_changed(settings: GameSettings)
 signal visibility_toggled(open: bool)
+## Emesso al secondo tocco del pulsante «nuova spedizione» (il pannello non ha logica di gioco).
+signal new_expedition_requested
 
 const MIN_TARGET_DP: float = 48.0
+## Chiavi delle etichette dei cursori: generale, musica, effetti (stesso ordine dei cursori).
+const VOLUME_KEYS: Array[StringName] = [
+	&"ui.settings.volume_master",
+	&"ui.settings.volume_music",
+	&"ui.settings.volume_effects",
+]
 
 var settings: GameSettings = GameSettings.new()
 var save_path: String = ""
@@ -17,6 +25,10 @@ var _box: PanelContainer
 var _effects: CheckButton
 var _scale: HSlider
 var _scale_label: Label
+var _volume_sliders: Array[HSlider] = []
+var _volume_labels: Array[Label] = []
+var _new_expedition: Button
+var _confirming: bool = false
 
 
 func _ready() -> void:
@@ -31,6 +43,7 @@ func is_open() -> bool:
 
 
 func toggle() -> void:
+	_set_confirming(false)
 	_box.visible = not _box.visible
 	visibility_toggled.emit(_box.visible)
 	queue_redraw()
@@ -42,6 +55,10 @@ func load_values(new_settings: GameSettings) -> void:
 	_effects.set_pressed_no_signal(settings.reduced_effects)
 	_scale.set_value_no_signal(settings.hud_scale * 100.0)
 	_update_scale_label()
+	_volume_sliders[0].set_value_no_signal(settings.master_volume * 100.0)
+	_volume_sliders[1].set_value_no_signal(settings.music_volume * 100.0)
+	_volume_sliders[2].set_value_no_signal(settings.effects_volume * 100.0)
+	_update_volume_labels()
 
 
 func _build() -> void:
@@ -63,6 +80,23 @@ func _build() -> void:
 	_scale.custom_minimum_size = Vector2(0.0, 48.0)
 	_scale.value_changed.connect(_on_scale_changed)
 	column.add_child(_scale)
+	for key: StringName in VOLUME_KEYS:
+		var label: Label = Label.new()
+		column.add_child(label)
+		_volume_labels.append(label)
+		var slider: HSlider = HSlider.new()
+		slider.min_value = 0.0
+		slider.max_value = 100.0
+		slider.step = 5.0
+		slider.value = 100.0
+		slider.custom_minimum_size = Vector2(0.0, 48.0)
+		slider.value_changed.connect(_on_volume_changed)
+		column.add_child(slider)
+		_volume_sliders.append(slider)
+	_new_expedition = Button.new()
+	_new_expedition.custom_minimum_size = Vector2(0.0, 56.0)
+	_new_expedition.pressed.connect(_on_new_expedition_pressed)
+	column.add_child(_new_expedition)
 	var close: Button = Button.new()
 	close.text = tr(&"ui.settings.close")
 	close.custom_minimum_size = Vector2(0.0, 56.0)
@@ -71,6 +105,8 @@ func _build() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_box)
 	_update_scale_label()
+	_update_volume_labels()
+	_set_confirming(false)
 
 
 func _fit() -> void:
@@ -117,6 +153,38 @@ func _on_scale_changed(value: float) -> void:
 	settings.set_hud_scale(value / 100.0)
 	_update_scale_label()
 	_commit()
+
+
+func _on_volume_changed(_value: float) -> void:
+	settings.set_master_volume(_volume_sliders[0].value / 100.0)
+	settings.set_music_volume(_volume_sliders[1].value / 100.0)
+	settings.set_effects_volume(_volume_sliders[2].value / 100.0)
+	_update_volume_labels()
+	_commit()
+
+
+func _update_volume_labels() -> void:
+	var values: Array[float] = [
+		settings.master_volume, settings.music_volume, settings.effects_volume
+	]
+	for i: int in VOLUME_KEYS.size():
+		_volume_labels[i].text = "%s %d%%" % [tr(VOLUME_KEYS[i]), roundi(values[i] * 100.0)]
+
+
+func _on_new_expedition_pressed() -> void:
+	if _confirming:
+		_set_confirming(false)
+		new_expedition_requested.emit()
+	else:
+		_set_confirming(true)
+
+
+func _set_confirming(value: bool) -> void:
+	_confirming = value
+	if _new_expedition != null:
+		_new_expedition.text = tr(
+			&"ui.settings.new_expedition_confirm" if value else &"ui.settings.new_expedition"
+		)
 
 
 func _update_scale_label() -> void:

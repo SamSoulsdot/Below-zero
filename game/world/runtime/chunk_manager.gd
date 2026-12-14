@@ -5,6 +5,8 @@ extends Node2D
 ## Anello di raggio 1 (3×3) richiesto, scarico oltre il raggio 2. Dopo il caricamento
 ## iniziale sincrono, i chunk mancanti si costruiscono al ritmo di uno per frame per
 ## non creare picchi. Reagisce a `WorldModel.cell_changed` aggiornando cella e vicine.
+## Un solo livello attivo (TECHNICAL_DESIGN §7.6): al cambio di livello tutte le viste
+## vengono scaricate; i `ChunkData` restano nella cache del modello.
 
 const LOAD_RADIUS: int = 1
 const UNLOAD_RADIUS: int = 2
@@ -16,6 +18,7 @@ var _entities: Node2D
 var _views: Dictionary[Vector2i, ChunkView] = {}
 var _focus_chunk: Vector2i = Vector2i(-9999, -9999)
 var _queue: Array[Vector2i] = []
+var _level: int = 0
 
 
 ## Collega il modello e il nodo (ordinato per y) che ospita i cristalli.
@@ -23,6 +26,8 @@ func setup(world_model: WorldModel, entities: Node2D) -> void:
 	model = world_model
 	_entities = entities
 	model.cell_changed.connect(_on_cell_changed)
+	model.level_changed.connect(_on_level_changed)
+	_level = model.level
 
 
 ## Carica in modo sincrono l'anello attorno a `point` (px, mondo).
@@ -79,7 +84,7 @@ func _set_focus(point: Vector2) -> void:
 		if distance > UNLOAD_RADIUS:
 			_views[key].release()
 			_views.erase(key)
-			EventBus.chunk_unloaded.emit(Vector3i(key.x, key.y, 0))
+			EventBus.chunk_unloaded.emit(Vector3i(key.x, key.y, _level))
 	_queue.clear()
 	for dy: int in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
 		for dx: int in range(-LOAD_RADIUS, LOAD_RADIUS + 1):
@@ -103,7 +108,19 @@ func _build_next() -> void:
 	add_child(view)
 	view.build(model, key, _entities)
 	_views[key] = view
-	EventBus.chunk_loaded.emit(Vector3i(key.x, key.y, 0))
+	EventBus.chunk_loaded.emit(Vector3i(key.x, key.y, _level))
+
+
+## Cambio di livello: scarica tutte le viste del livello lasciato (il chiamante ricarica
+## l'anello con `load_around` alla nuova posizione).
+func _on_level_changed(level: int) -> void:
+	for key: Vector2i in _views.keys():
+		_views[key].release()
+		EventBus.chunk_unloaded.emit(Vector3i(key.x, key.y, _level))
+	_views.clear()
+	_queue.clear()
+	_focus_chunk = Vector2i(-9999, -9999)
+	_level = level
 
 
 func _on_cell_changed(cell: Vector2i, _terrain: int) -> void:

@@ -47,6 +47,7 @@ func _run() -> void:
 	await _m2_creature()
 	await _m2_death_and_backpack()
 	await _m2_horror_and_low_energy()
+	await _levels()
 	print("SCENARIO %s" % ("OK" if _failures == 0 else "FALLITO (%d)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -259,6 +260,37 @@ func _m2_horror_and_low_energy() -> void:
 	await _frames(40)
 	_shot("20_emergency_light")
 	_world.player.stats.energy = PlayerStats.MAX_ENERGY
+
+
+## Ciclo 2: pozzo, discesa al livello 1, una camera del livello 1, risalita.
+func _levels() -> void:
+	var model: WorldModel = _world.model
+	_check(model.level_count() == 2 and model.has_shaft(), "mondo a due livelli con pozzo")
+	if not model.has_shaft():
+		return
+	_teleport(model.shaft_cell() + Vector2i(0, 2), Vector2.UP)
+	await _frames(30)
+	_shot("21_shaft_top")
+	_check(_world.travel_through_shaft(), "discesa dal pozzo")
+	await _frames(40)
+	_shot("22_level1_arrival")
+	_check(model.level == 1, "livello 1 attivo")
+	var far: Vector2i = model.shaft_cell()
+	for node: PlanNode in model.plan.nodes_of_level(1):
+		if (
+			(node.pos - model.shaft_cell()).length_squared()
+			> (far - model.shaft_cell()).length_squared()
+		):
+			far = node.pos
+	_teleport(far, Vector2.DOWN)
+	await _frames(40)
+	_shot("23_level1_chamber")
+	_teleport(model.shaft_cell(), Vector2.DOWN)
+	await _frames(10)
+	_check(_world.travel_through_shaft(), "risalita dal pozzo")
+	await _frames(40)
+	_shot("24_back_on_level0")
+	_check(model.level == 0, "di nuovo al livello 0")
 
 
 func _blocked(player: Player, model: WorldModel) -> bool:

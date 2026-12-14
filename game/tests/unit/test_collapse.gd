@@ -187,3 +187,22 @@ func test_debris_and_support_survive_a_save_round_trip() -> void:
 	assert_eq(fresh.terrain_at(origin + Vector2i(1, 0)), Terrain.SUPPORT)
 	assert_false(fresh.is_solid(origin + Vector2i(1, 0)), "il puntello non blocca il passaggio")
 	assert_true(DeltaStore.from_packed(PackedInt32Array([0, 0, 3, Terrain.LAST + 1])) == null)
+
+
+## Cambio di livello (revisione ciclo 2): un avviso in corso crolla subito, non si annulla.
+func test_flush_collapses_running_warnings_instead_of_cancelling_them() -> void:
+	var zone: Vector2i = _open_fragile_zone()
+	assert_true(zone.x >= 0)
+	_dig_cells(zone, CollapseSystem.BASE_THRESHOLD)
+	assert_true(_system.is_warning(zone))
+	var fallen: Array[Vector2i] = _system.flush([])
+	assert_eq(fallen, [zone], "la zona in avviso crolla")
+	assert_false(_system.is_warning(zone))
+	assert_eq(_system.stress_of(zone), 0)
+	var origin: Vector2i = zone * FragileZones.ZONE_SIZE
+	var debris: int = 0
+	for dy: int in FragileZones.ZONE_SIZE:
+		for dx: int in FragileZones.ZONE_SIZE:
+			if _model.terrain_at(origin + Vector2i(dx, dy)) == Terrain.DEBRIS:
+				debris += 1
+	assert_true(debris > 0, "macerie dopo il crollo")

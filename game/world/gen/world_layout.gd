@@ -6,6 +6,12 @@ extends RefCounted
 ## piattaforma e indipendente dall'ordine di visita dei chunk. Le gallerie
 ## collegano le camere in sequenza (più due collegamenti alternativi), così la
 ## sezione è percorribile per costruzione; `WorldValidator` lo verifica.
+##
+## Due modi: `WorldLayout.new(seed)` è il layout «legacy» a 9 waypoint (gen_version 2,
+## invariato); `WorldLayout.from_plan(plan, livello)` costruisce il layout di un livello
+## dal `WorldPlan` (gen_version 3): nodi come camere, archi `gallery` come gallerie,
+## nodo `shaft_head` come pozzo. In entrambi i casi `world_seed` è il seed del RUMORE
+## del livello. Solo geometria: nessun contenuto narrativo.
 
 const CHAMBER_RADIUS_MIN: int = 5
 const CHAMBER_RADIUS_SPREAD: int = 4
@@ -16,6 +22,15 @@ const CORRIDOR_WOBBLE_SCALE: int = 12
 const EDGE_MARGIN: int = 14
 ## Collegamenti alternativi tra camere non consecutive (indici dei waypoint).
 const EXTRA_LINKS: Array[Vector2i] = [Vector2i(1, 3), Vector2i(4, 6)]
+## Valore di `shaft_cell` quando il livello non ha il pozzo.
+const NO_SHAFT: Vector2i = Vector2i(-1, -1)
+## Raggio (celle, disco) dell'area sempre aperta attorno al pozzo: almeno 2.
+const SHAFT_OPEN_RADIUS: int = 3
+## Gallerie del piano: lunghezza (celle) su cui l'ondulazione si azzera verso i nodi,
+## così ogni galleria arriva al centro dei due nodi che collega.
+const GALLERY_TAPER: int = 8
+## Primo flusso di ondulazione delle gallerie del piano (uno per arco del livello).
+const PLAN_STREAM_BASE: int = 300
 
 var world_seed: int
 var waypoints: Array[Vector2i] = []
@@ -25,10 +40,18 @@ var crystal_chamber: PackedByteArray = PackedByteArray()
 ## Dischi di galleria: terne consecutive (x, y, raggio).
 var corridor_discs: PackedInt32Array = PackedInt32Array()
 var spawn_cell: Vector2i
+## Livello (z) a cui appartiene il layout.
+var level: int = 0
+## Cella centrale del pozzo (stessa (x, y) su tutti i livelli), `NO_SHAFT` se assente.
+var shaft_cell: Vector2i = NO_SHAFT
 
 
-func _init(seed_value: int) -> void:
+## Con `legacy = true` costruisce il layout di gen_version 2 (comportamento invariato);
+## con `false` crea un layout vuoto con il solo seed, da riempire con `from_plan`.
+func _init(seed_value: int, legacy: bool = true) -> void:
 	world_seed = seed_value & Rng.MASK32
+	if not legacy:
+		return
 	_build_waypoints()
 	spawn_cell = waypoints[0]
 	for k: int in range(WorldParams.WAYPOINT_COUNT - 1):
@@ -38,9 +61,77 @@ func _init(seed_value: int) -> void:
 		_add_corridor(waypoints[link.x], waypoints[link.y], 200 + i)
 
 
+## Costruisce il layout del livello `level` dal piano (gen_version 3). Restituisce `null`
+## se il piano non ha nodi su quel livello. Il rumore usa `WorldParams.level_noise_seed`.
+static func from_plan(plan: WorldPlan, level: int) -> WorldLayout:
+	var nodes: Array[PlanNode] = plan.nodes_of_level(level)
+	if nodes.is_empty():
+		push_error("WorldLayout.from_plan: nessun nodo sul livello %d" % level)
+		return null
+	var layout: WorldLayout = WorldLayout.new(
+		WorldParams.level_noise_seed(plan.world_seed, level), false
+	)
+	layout.level = level
+	layout._build_from_nodes(plan, nodes)
+	return layout
+
+
+## True se il livello ha un pozzo.
+func has_shaft() -> bool:
+	return shaft_cell != NO_SHAFT
+
+
 ## Raggio della camera `k`, in celle.
 func radius_of(k: int) -> int:
 	return chamber_radius[k]
+
+
+## Waypoint = nodi del livello con la partenza (stazione sul livello 0, testa di pozzo
+## sugli altri) all'indice 0, poi gli altri in ordine di id. Camere con cristalli: i
+## landmark e una camera ordinaria su due (solo decorazione).
+func _build_from_nodes(plan: WorldPlan, nodes: Array[PlanNode]) -> void:
+	var start_kind: String = PlanNode.KIND_STATION if level == 0 else PlanNode.KIND_SHAFT_HEAD
+	var ordered: Array[PlanNode] = []
+	for node: PlanNode in nodes:
+		if node.kind == start_kind:
+			ordered.append(node)
+			break
+	if ordered.is_empty():
+		ordered.append(nodes[0])
+	for node: PlanNode in nodes:
+		if node != ordered[0]:
+			ordered.append(node)
+	var index_of: Dictionary[int, int] = {}
+	var ordinary: int = 0
+	for node: PlanNode in ordered:
+		index_of[node.id] = waypoints.size()
+		waypoints.append(node.pos)
+		chamber_radius.append(node.radius)
+		var crystal: int = 0
+		if node.kind == PlanNode.KIND_LANDMARK:
+			crystal = 1
+		elif node.kind == PlanNode.KIND_CHAMBER or node.kind == PlanNode.KIND_JUNCTION:
+			crystal = 1 if ordinary % 2 == 0 else 0
+			ordinary += 1
+		crystal_chamber.append(crystal)
+		if node.kind == PlanNode.KIND_SHAFT_HEAD:
+			shaft_cell = node.pos
+	spawn_cell = waypoints[0]
+	var gallery_index: int = 0
+	for edge: PlanEdge in plan.edges:
+		if edge.kind != PlanEdge.KIND_GALLERY:
+			continue
+		if not index_of.has(edge.a) or not index_of.has(edge.b):
+			continue
+		var radius: int = maxi(CORRIDOR_RADIUS, edge.width / 2)
+		_add_corridor(
+			waypoints[index_of[edge.a]],
+			waypoints[index_of[edge.b]],
+			PLAN_STREAM_BASE + gallery_index,
+			radius,
+			GALLERY_TAPER
+		)
+		gallery_index += 1
 
 
 func _build_waypoints() -> void:
@@ -62,7 +153,11 @@ func _build_waypoints() -> void:
 		crystal_chamber.append(1 if k % 2 == 0 else 0)
 
 
-func _add_corridor(from: Vector2i, to: Vector2i, stream: int) -> void:
+## Scava una galleria tra due punti. Con `taper > 0` l'ondulazione si riduce linearmente
+## entro `taper` celle da ciascun estremo (la galleria arriva al centro dei nodi).
+func _add_corridor(
+	from: Vector2i, to: Vector2i, stream: int, radius: int = CORRIDOR_RADIUS, taper: int = 0
+) -> void:
 	var delta: Vector2i = to - from
 	var steps: int = maxi(absi(delta.x), absi(delta.y))
 	var horizontal: bool = absi(delta.x) >= absi(delta.y)
@@ -75,6 +170,8 @@ func _add_corridor(from: Vector2i, to: Vector2i, stream: int) -> void:
 			* CORRIDOR_WOBBLE
 			/ 128
 		)
+		if taper > 0:
+			wobble = wobble * mini(taper, mini(i, steps - i)) / taper
 		if horizontal:
 			y += wobble
 		else:
@@ -83,4 +180,4 @@ func _add_corridor(from: Vector2i, to: Vector2i, stream: int) -> void:
 		y = clampi(y, WorldParams.BEDROCK_RING + 3, size.y - WorldParams.BEDROCK_RING - 4)
 		corridor_discs.append(x)
 		corridor_discs.append(y)
-		corridor_discs.append(CORRIDOR_RADIUS)
+		corridor_discs.append(radius)

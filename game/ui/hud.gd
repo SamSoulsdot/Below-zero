@@ -179,6 +179,8 @@ func _draw_action_context(unit: float) -> void:
 			icon = ICON_EXTRACT
 		WorldRoot.Context.BACKPACK:
 			icon = ICON_BACKPACK
+		WorldRoot.Context.SHAFT:
+			_draw_shaft_icon(center, unit, world.model.other_level() > world.model.level)
 	if icon >= 0:
 		var side: float = unit * 0.9
 		_draw_icon(icon, center - Vector2(side, side) * 0.5, side, COLOR_TEXT)
@@ -189,10 +191,37 @@ func _draw_action_context(unit: float) -> void:
 		)
 
 
+## Icona del pozzo disegnata da codice (segnaposto): scala e freccia verso il basso o l'alto.
+func _draw_shaft_icon(center: Vector2, unit: float, down: bool) -> void:
+	var half: float = unit * 0.32
+	var top: float = center.y - unit * 0.42
+	var bottom: float = center.y + unit * 0.42
+	draw_line(Vector2(center.x - half, top), Vector2(center.x - half, bottom), COLOR_TEXT, 3.0)
+	draw_line(Vector2(center.x + half, top), Vector2(center.x + half, bottom), COLOR_TEXT, 3.0)
+	for i: int in 4:
+		var y: float = top + (bottom - top) * (float(i) + 0.5) / 4.0
+		draw_line(Vector2(center.x - half, y), Vector2(center.x + half, y), COLOR_TEXT, 2.0)
+	var tip: float = bottom + unit * 0.3 if down else top - unit * 0.3
+	var base: float = bottom + unit * 0.05 if down else top - unit * 0.05
+	draw_colored_polygon(
+		PackedVector2Array(
+			[
+				Vector2(center.x - half * 1.4, base),
+				Vector2(center.x + half * 1.4, base),
+				Vector2(center.x, tip),
+			]
+		),
+		COLOR_ENERGY
+	)
+
+
 func _draw_backpack_arrow(unit: float) -> void:
 	var closest: int = -1
 	var closest_distance: float = INF
 	for id: int in world.backpacks.ids():
+		# Solo gli zaini del livello attivo: una freccia verso un altro livello ingannerebbe.
+		if world.backpacks.level_of(id) != world.model.level:
+			continue
 		var distance: float = WorldParams.cell_center(world.backpacks.cell_of(id)).distance_to(
 			world.player.center()
 		)

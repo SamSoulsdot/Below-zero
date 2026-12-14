@@ -32,7 +32,7 @@ const VALIDATION_SEEDS: Array[int] = [1, 2, 99, 7919, 123456, 20261213]
 
 
 func test_golden_hashes_gen_version_2() -> void:
-	assert_eq(WorldParams.GEN_VERSION, 2, "gli hash golden valgono per gen_version 2")
+	assert_eq(WorldParams.LEGACY_GEN_VERSION, 2, "gli hash golden valgono per gen_version 2")
 	_check_golden(1, GOLDEN_SEED_ONE)
 	_check_golden(SEED, GOLDEN_SEED_MAIN)
 
@@ -137,7 +137,7 @@ func test_crystals_only_on_open_cells_with_a_wall_to_the_north() -> void:
 
 
 func test_golden_whole_section_and_layout_for_three_seeds() -> void:
-	assert_eq(WorldParams.GEN_VERSION, 2, "valori validi per gen_version 2")
+	assert_eq(WorldParams.LEGACY_GEN_VERSION, 2, "valori validi per gen_version 2")
 	for world_seed: int in GOLDEN_SECTION:
 		assert_eq(
 			GoldenHelper.layout_hash(WorldLayout.new(world_seed)),

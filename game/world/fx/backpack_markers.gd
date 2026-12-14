@@ -9,9 +9,12 @@ const ANCHOR: Vector2 = Vector2(8.0, 15.0)
 var _sprites: Dictionary[int, Sprite2D] = {}
 
 
-## Allinea gli sprite alle voci dello store.
-func sync(store: BackpackStore) -> void:
-	var wanted: Array[int] = store.ids()
+## Allinea gli sprite alle voci dello store che stanno sul livello `level`.
+func sync(store: BackpackStore, level: int = 0) -> void:
+	var wanted: Array[int] = []
+	for id: int in store.ids():
+		if store.level_of(id) == level:
+			wanted.append(id)
 	for id: int in _sprites.keys():
 		if not wanted.has(id):
 			_sprites[id].queue_free()

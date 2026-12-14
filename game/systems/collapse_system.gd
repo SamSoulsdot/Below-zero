@@ -121,6 +121,18 @@ func update(delta: float, occupied: Array[Vector2i]) -> Array[Vector2i]:
 	return fallen
 
 
+## Cambio di livello: gli avvisi in corso crollano subito (andarsene non annulla un crollo),
+## poi le tensioni si azzerano (le zone appartengono al livello lasciato). `occupied` =
+## celle da non riempire. Restituisce le zone crollate.
+func flush(occupied: Array[Vector2i]) -> Array[Vector2i]:
+	var fallen: Array[Vector2i] = warning_zones()
+	for zone: Vector2i in fallen:
+		_warnings.erase(zone)
+		_collapse(zone, occupied)
+	_stress.clear()
+	return fallen
+
+
 func _evaluate(zone: Vector2i) -> void:
 	if _warnings.has(zone) or stress_of(zone) < threshold_of(zone):
 		return
