@@ -6,6 +6,7 @@ Uso:
     python3 tools/check_game.py --visual [PNG]  # in più: screenshot e scenario di gioco automatico (cartella <PNG>_scenario)
     python3 tools/check_game.py --skip-editor   # salta l'apertura dell'editor
     python3 tools/check_game.py --require-lint  # fallisce se gdlint/gdformat mancano
+    python3 tools/check_game.py --render-check  # in più: il mondo illuminato è disegnato (1080x2400)
 
 Passi (tutti con esecuzione reale; l'esito riporta solo ciò che è stato eseguito):
     1. lint: gdformat --check e gdlint su game/ (se tools/.venv esiste, vedi setup_lint.py);
@@ -152,7 +153,7 @@ def check_visual(godot: Path, png: Path) -> None:
     step("7. screenshot della scena principale")
     png.parent.mkdir(parents=True, exist_ok=True)
     cmd = [godot, "--path", GAME, "--rendering-driver", "opengl3",
-           "--script", "res://tests/integration/capture_main.gd", "--", f"--out={png}"]
+           "--script", "res://tests/integration/capture_main.gd", "--", "--ephemeral", f"--out={png}"]
     if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
         xvfb = shutil.which("xvfb-run")
         if not xvfb:
@@ -165,6 +166,37 @@ def check_visual(godot: Path, png: Path) -> None:
         ok(f"screenshot salvato in {png} (GPU/driver: {adapter[1] if adapter else '?'})")
     else:
         bad(f"screenshot: codice {code}\n{out[-600:]}")
+
+
+def check_render(godot: Path) -> None:
+    """Regressione del «mondo grigio» (Android): il mondo illuminato deve essere disegnato.
+
+    Formato telefono (1080x2400) e, se disponibile, OpenGL ES (come su Android); su un
+    display virtuale è rendering software Mesa: dimostra la resa, non le prestazioni.
+    """
+    step("9. controllo di rendering (RenderProbe e immagine del mondo, 1080x2400)")
+    png = Path(tempfile.gettempdir()) / "below_zero_render_check.png"
+    for driver in ("opengl3_es", "opengl3"):
+        cmd = [godot, "--path", GAME, "--rendering-driver", driver, "--resolution", "1080x2400",
+               "--script", "res://tests/integration/capture_main.gd", "--", "--ephemeral", f"--out={png}"]
+        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+            xvfb = shutil.which("xvfb-run")
+            if not xvfb:
+                bad("nessun display e nessun xvfb-run: controllo di rendering NON eseguito")
+                return
+            cmd = [xvfb, "-a", "-s", "-screen 0 1080x2400x24", *cmd]
+        code, out = run(cmd, timeout=300)
+        if driver == "opengl3_es" and "Could not initialize OpenGL ES" in out:
+            print("  INFO OpenGL ES non disponibile qui: ripiego su OpenGL 3")
+            continue
+        probe = re.search(r"RENDER_CHECK ok=\S+.*", out)
+        world = re.search(r"WORLD_CHECK ok=\S+.*", out)
+        found = [m[0] for m in (probe, world) if m]
+        if code == 0 and probe and world and all("ok=true" in m for m in found):
+            ok(f"sonda e mondo disegnati con {driver}: {probe[0]} | {world[0]}")
+        else:
+            bad(f"rendering con {driver}: codice {code}, {found if found else out[-400:]}")
+        return
 
 
 def check_gameplay_scenario(godot: Path, outdir: Path) -> None:
@@ -195,6 +227,8 @@ def main() -> int:
     ap.add_argument("--visual", nargs="?", const=str(Path(tempfile.gettempdir()) / "below_zero_main.png"),
                     help="esegue anche lo screenshot (percorso PNG opzionale)")
     ap.add_argument("--skip-editor", action="store_true")
+    ap.add_argument("--render-check", action="store_true",
+                    help="controllo di rendering del mondo a 1080x2400 (richiede display o xvfb-run)")
     ap.add_argument("--require-lint", action="store_true")
     args = ap.parse_args()
 
@@ -207,6 +241,8 @@ def main() -> int:
     check_boot(godot)
     if not args.skip_editor:
         check_editor(godot)
+    if args.render_check or args.visual:
+        check_render(godot)
     if args.visual:
         check_visual(godot, Path(args.visual))
         check_gameplay_scenario(godot, Path(args.visual).parent / (Path(args.visual).stem + "_scenario"))

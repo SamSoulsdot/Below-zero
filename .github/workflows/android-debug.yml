@@ -46,11 +46,13 @@ jobs:
           python3 tools/test_check_docs.py
           python3 tools/test_android_tools.py
 
-      - name: Controlli del gioco (gdformat, gdlint, importazione, test, avvio, editor)
+      - name: Controlli del gioco (gdformat, gdlint, importazione, test, avvio, editor, rendering)
         run: |
           source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Controlli del gioco"
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q xvfb libegl1 libgles2 >/dev/null
           python3 tools/setup_lint.py
-          python3 tools/check_game.py --require-lint
+          python3 tools/check_game.py --require-lint --render-check
 
       - name: Android SDK (build-tools, platform, platform-tools; cmdline-tools è già sul runner)
         run: |
@@ -161,7 +163,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # ANGLE su SwiftShader: implementazione OpenGL ES conforme. Con swiftshader_indirect
+          # il traduttore dell'emulatore rifiuta lo shader 2D illuminato di Godot (uniform
+          # oltre GL_MAX_FRAGMENT_UNIFORM_VECTORS) e il mondo non viene disegnato (2026-12-14).
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/android/emulator_smoke.sh smoke/below-zero-debug-x86_64.apk com.belowzero.game.debug smoke-out
       - uses: actions/upload-artifact@v4
         if: always()
@@ -172,13 +177,12 @@ jobs:
           retention-days: 14
 
   publish-apk:
-    # Recupero dell'APK senza passare dall'API degli Artifact né dal loro storage: il job
-    # ricrea, con un solo commit orfano, il ramo `android-apk` contenente l'APK verificato,
-    # lo sha256, il report di verifica e le informazioni di build. Si scarica con
-    # `git fetch origin android-apk` (o dalla pagina del ramo su github.com). Il repository è
-    # pubblico: l'APK di debug è quindi pubblico. Non è una release. Per disattivarlo basta
-    # eliminare questo job.
-    # Attende anche il test su emulatore per includerne log e screenshot (anche se fallito).
+    # Consegna senza branch aggiuntivi: il pacchetto (APK verificato, sha256, report di
+    # verifica, info di build, esito e screenshot dell'emulatore) è allegato come NOTA Git
+    # al commit sorgente, sul riferimento `refs/notes/apk` (non è un branch né una release).
+    # Recupero: `git fetch origin +refs/notes/apk:refs/notes/apk` e
+    # `git cat-file blob "$(git notes --ref=apk list <commit>)" > below-zero-apk.tgz`.
+    # Il riferimento viene ricreato a ogni esecuzione: contiene solo l'ultima build.
     needs: [build, emulator-smoke]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -186,6 +190,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - uses: actions/download-artifact@v4
         with:
           name: below-zero-debug-apk
@@ -195,18 +202,15 @@ jobs:
         with:
           name: below-zero-emulator-smoke
           path: out/emulator
-      - name: Controllo di integrità e pubblicazione sul ramo android-apk
+      - name: Controllo di integrità e pubblicazione come nota Git (refs/notes/apk)
         env:
-          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
-          REPO: ${{ github.repository }}
         run: |
-          cd out
-          sha256sum -c below-zero-debug-arm64.apk.sha256
-          git init -q -b android-apk
+          (cd out && sha256sum -c below-zero-debug-arm64.apk.sha256)
+          tar -czf "$RUNNER_TEMP/below-zero-apk.tgz" -C out .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .
-          git commit -q -m "APK di debug costruito dal commit $SOURCE_SHA"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
-          git push --force origin android-apk
+          blob="$(git hash-object -w "$RUNNER_TEMP/below-zero-apk.tgz")"
+          git notes --ref=apk add -f -C "$blob" "$SOURCE_SHA"
+          git push --force origin refs/notes/apk
+          echo "nota $blob allegata a $SOURCE_SHA"

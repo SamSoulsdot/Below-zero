@@ -19,6 +19,8 @@ const GLOW_PATH: String = "res://assets/art/light_glow.png"
 const POSTFX_SHADER: String = "res://shaders/postfx.gdshader"
 ## Salvataggio automatico ≈ 3 min (B-18); in più a ogni evento importante e in pausa.
 const AUTOSAVE_INTERVAL: float = 180.0
+## Distanza tra due passi udibili (px, provvisorio).
+const STEP_DISTANCE_PX: float = 20.0
 ## Distanza (px) entro cui uno zaino lasciato si può recuperare, e durata della pressione tenuta.
 const BACKPACK_REACH_PX: float = 22.0
 const RECOVER_HOLD_S: float = 0.6
@@ -37,6 +39,9 @@ var camera: CameraRig
 var fx: DigEffects
 var marker: TargetMarker
 var creature: CreatureActor
+## Effetti sonori segnaposto (M2): dentro il SubViewport del mondo, che ha
+## `audio_listener_enable_2d` attivo (main.tscn): l'ascoltatore 2D segue la camera.
+var audio: AudioDirector
 var collapse: CollapseSystem
 var director: TensionDirector = TensionDirector.new()
 var backpacks: BackpackStore = BackpackStore.new()
@@ -56,6 +61,12 @@ var _warning: CollapseWarning
 var _markers: BackpackMarkers
 var _shades: Array[ShadeActor] = []
 var _loaded_state: PlayerState = null
+## Stato salvato della creatura (vuoto: nessuno, la creatura parte dormiente).
+var _loaded_creature: Dictionary = {}
+## Distanza percorsa dall'ultimo passo udibile (px).
+var _step_accum: float = 0.0
+var _last_step_pos: Vector2 = Vector2.ZERO
+var _last_energy_state: int = 0
 var _state_dirty: bool = false
 var _recover_hold: float = 0.0
 var _dying: bool = false
@@ -102,6 +113,7 @@ func _process(delta: float) -> void:
 		if player.dig.target != DigTargeting.NONE:
 			_target_terrain = model.terrain_at(player.dig.target)
 		player.advance(step)
+		_update_steps(step)
 		_update_place_support()
 		_update_world_systems(step)
 	chunks.update_focus(player.position)
@@ -162,7 +174,12 @@ func save_now() -> bool:
 	if not (model.deltas.is_dirty() or backpacks.is_dirty() or _state_dirty):
 		return false
 	var error: Error = WorldSave.save(
-		save_path, model.world_seed, model.deltas, player.position, snapshot()
+		save_path,
+		model.world_seed,
+		model.deltas,
+		player.position,
+		snapshot(),
+		creature.save_state()
 	)
 	if error != OK:
 		push_warning("Salvataggio non riuscito: %s" % error_string(error))
@@ -183,6 +200,7 @@ func apply_settings(settings: GameSettings) -> void:
 	marker.reduced_effects = reduced_effects
 	_warning.reduced_effects = reduced_effects
 	director.reduced_effects = reduced_effects
+	audio.reduced_effects = reduced_effects
 
 
 ## Cancella il salvataggio e ricarica la scena (solo strumenti di sviluppo).
@@ -203,6 +221,7 @@ func _load_or_create() -> Vector2:
 		if loaded["ok"] and loaded["seed"] == model.world_seed:
 			model.load_deltas(loaded["delta"])
 			_loaded_state = loaded["state"]
+			_loaded_creature = loaded["creature"]
 			return loaded["player"]
 		# Non si sovrascrive mai un salvataggio che non si riesce a leggere (TD §16.4).
 		var reason: String = "seed" if loaded["ok"] else String(loaded["reason"])
@@ -233,6 +252,9 @@ func _build_nodes() -> void:
 	_entities.add_child(player)
 	creature = CreatureActor.new()
 	_entities.add_child(creature)
+	audio = AudioDirector.new()
+	audio.reduced_effects = reduced_effects
+	add_child(audio)
 	var glow: Texture2D = load(GLOW_PATH) as Texture2D
 	for i: int in CRYSTAL_LIGHT_COUNT:
 		var light: PointLight2D = PointLight2D.new()
@@ -311,6 +333,33 @@ func _on_cell_dug(cell: Vector2i) -> void:
 
 func _on_dig_impact(cell: Vector2i) -> void:
 	fx.chips(cell, model.terrain_at(cell))
+	audio.play(SfxSynth.PICK, WorldParams.cell_center(cell))
+
+
+## Passi udibili in base allo spostamento effettivo (rumore percepito: GDD §5.11):
+## spingendo contro una parete la velocità resta, lo spostamento no.
+func _update_steps(_step: float) -> void:
+	_step_accum += player.position.distance_to(_last_step_pos)
+	_last_step_pos = player.position
+	if _step_accum >= STEP_DISTANCE_PX:
+		_step_accum = 0.0
+		audio.play(SfxSynth.STEP, player.center())
+
+
+func _on_creature_event(event: StringName) -> void:
+	if event == &"telegraph_started":
+		audio.play(SfxSynth.CREATURE_TELEGRAPH, creature.position)
+
+
+func _on_player_damaged(_amount: int, _source: StringName) -> void:
+	audio.play(SfxSynth.HIT_TAKEN)
+
+
+## Avviso solo quando l'Energia scende di soglia (stato più alto), non quando risale.
+func _on_energy_state_changed(state: int) -> void:
+	if state >= 1 and state > _last_energy_state:
+		audio.play(SfxSynth.LOW_ENERGY)
+	_last_energy_state = state
 
 
 func _connect_gameplay() -> void:
@@ -319,7 +368,15 @@ func _connect_gameplay() -> void:
 	collapse.warning_cancelled.connect(_warning.hide_zone)
 	collapse.collapsed.connect(_on_collapsed)
 	creature.setup(model)
+	# Dopo setup e con le celle scavate già nel modello (la posizione in roccia è scartata).
+	if not _loaded_creature.is_empty() and not creature.restore_state(_loaded_creature):
+		push_warning("Stato della creatura non ripristinabile: la creatura riparte dormiente.")
 	creature.hit_player.connect(_on_creature_hit)
+	creature.event_raised.connect(_on_creature_event)
+	player.stats.damaged.connect(_on_player_damaged)
+	_last_energy_state = player.stats.energy_state()
+	_last_step_pos = player.position
+	player.stats.energy_state_changed.connect(_on_energy_state_changed)
 	player.stats.died.connect(_on_player_died)
 	player.extracted.connect(_on_extracted)
 	director.world_seed = model.world_seed
@@ -408,6 +465,7 @@ func _recover_backpack(id: int) -> void:
 	else:
 		backpacks.set_contents(id, rest)
 	_markers.sync(backpacks)
+	audio.play(SfxSynth.PICKUP)
 	_state_dirty = true
 	save_now()
 
@@ -429,6 +487,7 @@ func _update_place_support() -> void:
 	model.set_terrain(cell, Terrain.SUPPORT)
 	player.supports -= 1
 	collapse.on_support_placed(cell)
+	audio.play(SfxSynth.PROP_PLACED, WorldParams.cell_center(cell))
 	_state_dirty = true
 	save_now()
 
@@ -457,12 +516,16 @@ func _update_world_systems(step: float) -> void:
 
 func _on_warning_started(zone: Vector2i, cells: Array[Vector2i]) -> void:
 	_warning.show_zone(zone, cells)
+	if not cells.is_empty():
+		audio.play(SfxSynth.COLLAPSE_WARNING, WorldParams.cell_center(cells[0]))
 	for dust_cell: Vector2i in cells:
 		fx.dust(dust_cell, Terrain.ROCK_H2)
 
 
 func _on_collapsed(zone: Vector2i, cells: Array[Vector2i]) -> void:
 	_warning.hide_zone(zone)
+	if not cells.is_empty():
+		audio.play(SfxSynth.COLLAPSE, WorldParams.cell_center(cells[0]))
 	var inside: bool = false
 	for covered: Vector2i in player.covered_cells():
 		inside = inside or cells.has(covered)
@@ -476,7 +539,8 @@ func _on_creature_hit(damage: int) -> void:
 	player.stats.damage(float(damage), &"creature")
 
 
-func _on_extracted(_cell: Vector2i, _units: int) -> void:
+func _on_extracted(cell: Vector2i, _units: int) -> void:
+	audio.play(SfxSynth.EXTRACT, WorldParams.cell_center(cell))
 	_state_dirty = true
 
 
@@ -502,6 +566,8 @@ func _on_horror_event(angle_index: int, intensity: float) -> void:
 		_shades.append(shade)
 		sound_direction = direction
 		sound_left = 2.5
+		# Il suono si aggiunge all'indicatore visivo di direzione (parità C-34).
+		audio.play(SfxSynth.SOURCELESS, spot)
 		player.disturb(1.2 * intensity)
 		return
 
@@ -513,6 +579,7 @@ func _on_player_died(_source: StringName) -> void:
 	_fade_dir = 1.0
 	deaths += 1
 	player.velocity = Vector2.ZERO
+	audio.play(SfxSynth.DEATH)
 
 
 ## Ritorno alla base: lo zaino resta nel punto della morte, l'equipaggiamento no (GDD §5.9).
@@ -526,6 +593,7 @@ func _respawn() -> void:
 	player.stats.restore_at_base()
 	player.supports = PlayerState.START_SUPPORTS
 	player.place_at(model.spawn_position())
+	_last_step_pos = player.position
 	player.dig.progress = 0.0
 	player.extract.progress = 0.0
 	creature.reset()

@@ -18,6 +18,7 @@ static func save(
 	deltas: DeltaStore,
 	player_position: Vector2,
 	state: PlayerState = null,
+	creature_state: Dictionary = {},
 ) -> Error:
 	var snapshot: PlayerState = state if state != null else PlayerState.new()
 	var payload: Dictionary = {
@@ -32,6 +33,8 @@ static func save(
 		"inventory": snapshot.inventory.to_packed(),
 		"backpacks": snapshot.backpacks.to_packed(),
 		"supports": snapshot.supports,
+		# Facoltativo (aggiunto senza cambiare formato): assente nei salvataggi precedenti.
+		"creature": creature_state,
 	}
 	var body: PackedByteArray = var_to_bytes(payload)
 	var blob: PackedByteArray = _checksum(body)
@@ -65,7 +68,8 @@ static func save(
 	return DirAccess.rename_absolute(tmp_path, path)
 
 
-## Legge il salvataggio. Restituisce `{ok, source, seed, delta, player}` oppure
+## Legge il salvataggio. Restituisce `{ok, source, seed, delta, player, state, creature}`
+## (`creature` è `{}` se assente o non valido: non invalida il mondo) oppure
 ## `{ok: false, reason}` con `reason` = `missing` (nessun file), `version` (formato o
 ## `gen_version` diversi) o `corrupt`. Ordine: principale, temporaneo completo e valido
 ## (interruzione tra rotazione e rinomina), backup.
@@ -163,12 +167,15 @@ static func _build_result(payload: Dictionary) -> Dictionary:
 	var state: PlayerState = _parse_state(payload)
 	if state == null:
 		return corrupt
+	# La creatura non è essenziale: un valore non valido non scarta il mondo del giocatore.
+	var creature: Variant = payload.get("creature", {})
 	return {
 		"ok": true,
 		"seed": payload["seed"],
 		"delta": store,
 		"player": payload["player"],
 		"state": state,
+		"creature": creature if creature is Dictionary else {},
 	}
 
 

@@ -1,0 +1,206 @@
+class_name AudioDirector
+extends Node
+## Regia audio minima di M2: bus, pool di player, cache e limitatore (placeholder).
+##
+## Riproduce gli effetti segnaposto di `SfxSynth` (generati dal codice, Q-21; nessuna
+## musica, Q-06 è aperta). Gli stream si pregenerano in `_ready` (`warm_up`), non nel frame.
+## Il «suono senza fonte» si AGGIUNGE all'indicatore visivo, non lo sostituisce (C-34).
+## Nessuna allocazione per frame: i player sono un pool creato in `_ready`.
+
+const BUS_MASTER: StringName = &"Master"
+const BUS_SFX: StringName = &"SFX"
+const BUS_AMBIENCE: StringName = &"Ambience"
+const POOL_SIZE: int = 6
+## Attenuazione lineare degli effetti aggressivi con `reduced_effects` (circa -8 dB).
+const REDUCED_GAIN: float = 0.4
+## Effetti attenuati (non eliminati) quando `reduced_effects` è attivo.
+const AGGRESSIVE: Array[StringName] = [
+	SfxSynth.PICK,
+	SfxSynth.COLLAPSE,
+	SfxSynth.HIT_TAKEN,
+	SfxSynth.CREATURE_TELEGRAPH,
+	SfxSynth.DEATH,
+]
+## Effetti prioritari: a pool pieno rubano il player che suona da più tempo.
+const PRIORITY: Array[StringName] = [
+	SfxSynth.CREATURE_TELEGRAPH,
+	SfxSynth.COLLAPSE_WARNING,
+	SfxSynth.HIT_TAKEN,
+	SfxSynth.DEATH,
+]
+## Voci di storico per effetto nel limitatore (>= max `x` delle regole).
+const HISTORY_SIZE: int = 3
+## Istante «mai» per le voci di storico vuote.
+const NEVER_MS: int = -(1 << 40)
+## Limitatore: massimo di riproduzioni (x) per finestra in ms (y), per effetto.
+const DEFAULT_RULE: Vector2i = Vector2i(3, 400)
+const RULES: Dictionary = {
+	SfxSynth.STEP: Vector2i(1, 220),
+	SfxSynth.PICK: Vector2i(2, 200),
+	SfxSynth.LOW_ENERGY: Vector2i(1, 1500),
+	SfxSynth.COLLAPSE_WARNING: Vector2i(1, 1200),
+}
+
+## Se true, gli effetti aggressivi sono attenuati.
+var reduced_effects: bool = false
+
+var _cache: Dictionary = {}
+## Storico piatto preallocato: HISTORY_SIZE istanti per id (indice = posizione in ALL_IDS).
+var _history: PackedInt64Array = PackedInt64Array()
+var _pool: Array[AudioStreamPlayer] = []
+var _pool_2d: Array[AudioStreamPlayer2D] = []
+var _order: PackedInt64Array = PackedInt64Array()
+var _order_2d: PackedInt64Array = PackedInt64Array()
+var _counter: int = 0
+
+
+func _init() -> void:
+	_history.resize(SfxSynth.ALL_IDS.size() * HISTORY_SIZE)
+	_history.fill(NEVER_MS)
+	_order.resize(POOL_SIZE)
+	_order_2d.resize(POOL_SIZE)
+
+
+func _ready() -> void:
+	ensure_buses()
+	for i: int in POOL_SIZE:
+		var player: AudioStreamPlayer = AudioStreamPlayer.new()
+		add_child(player)
+		_pool.append(player)
+		var player_2d: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
+		add_child(player_2d)
+		_pool_2d.append(player_2d)
+	warm_up()
+
+
+## Genera e mette in cache tutti gli stream (idempotente).
+func warm_up() -> void:
+	for id: StringName in SfxSynth.ALL_IDS:
+		get_stream(id)
+
+
+## True se lo stream dell'effetto è già in cache.
+func is_cached(id: StringName) -> bool:
+	return _cache.has(id)
+
+
+## Crea i bus SFX e Ambience (verso Master) se mancano; idempotente.
+static func ensure_buses() -> void:
+	for bus_name: StringName in [BUS_SFX, BUS_AMBIENCE]:
+		if AudioServer.get_bus_index(bus_name) == -1:
+			AudioServer.add_bus()
+			var index: int = AudioServer.bus_count - 1
+			AudioServer.set_bus_name(index, bus_name)
+			AudioServer.set_bus_send(index, BUS_MASTER)
+
+
+## Volume lineare 0–1 di un bus (clamp); 0 = muto. False se il bus non esiste.
+static func set_bus_volume_linear(bus: StringName, value: float) -> bool:
+	var index: int = AudioServer.get_bus_index(bus)
+	if index == -1:
+		return false
+	var clamped: float = clampf(value, 0.0, 1.0)
+	AudioServer.set_bus_mute(index, clamped <= 0.0)
+	AudioServer.set_bus_volume_db(index, linear_to_db(maxf(clamped, 0.0001)))
+	return true
+
+
+## Guadagno lineare applicato all'effetto, tenuto conto di `reduced_effects`.
+func gain_for(id: StringName) -> float:
+	if reduced_effects and AGGRESSIVE.has(id):
+		return REDUCED_GAIN
+	return 1.0
+
+
+## Picco effettivo (lineare) con cui l'effetto suona.
+func effective_peak(id: StringName) -> float:
+	return SfxSynth.peak_of(id) * gain_for(id)
+
+
+## Stream dell'effetto, generato alla prima richiesta e poi in cache; null se ignoto.
+func get_stream(id: StringName) -> AudioStreamWAV:
+	if not SfxSynth.has_effect(id):
+		return null
+	if not _cache.has(id):
+		_cache[id] = SfxSynth.build(id)
+	return _cache[id] as AudioStreamWAV
+
+
+## Limitatore di ripetizioni: true (e registra l'istante) se l'effetto può suonare ora.
+## Nessuna allocazione: ring buffer piatto preallocato. False per id ignoto.
+func allow_at(id: StringName, now_ms: int) -> bool:
+	var idx: int = SfxSynth.ALL_IDS.find(id)
+	if idx == -1:
+		return false
+	var rule: Vector2i = RULES.get(id, DEFAULT_RULE) as Vector2i
+	var base: int = idx * HISTORY_SIZE
+	var active: int = 0
+	var oldest: int = base
+	for k: int in HISTORY_SIZE:
+		var t: int = _history[base + k]
+		if now_ms - t < rule.y:
+			active += 1
+		if t < _history[oldest]:
+			oldest = base + k
+	if active >= rule.x:
+		return false
+	_history[oldest] = now_ms
+	return true
+
+
+## Riproduce l'effetto `id`. Con `position` (Vector2, pixel di mondo) è posizionale.
+## Ritorna false se ignoto, limitato o senza player liberi (silenzio, mai errore).
+func play(id: StringName, position: Variant = null) -> bool:
+	var stream: AudioStreamWAV = get_stream(id)
+	if stream == null or not is_inside_tree():
+		return false
+	if not allow_at(id, Time.get_ticks_msec()):
+		return false
+	var bus_name: StringName = BUS_AMBIENCE if id == SfxSynth.SOURCELESS else BUS_SFX
+	var db: float = linear_to_db(gain_for(id))
+	var priority: bool = PRIORITY.has(id)
+	_counter += 1
+	if position is Vector2:
+		var slot_2d: int = _slot_2d(priority)
+		if slot_2d == -1:
+			return false
+		var player_2d: AudioStreamPlayer2D = _pool_2d[slot_2d]
+		_order_2d[slot_2d] = _counter
+		player_2d.stream = stream
+		player_2d.bus = bus_name
+		player_2d.volume_db = db
+		player_2d.global_position = position as Vector2
+		player_2d.play()
+		return true
+	var slot: int = _slot_1d(priority)
+	if slot == -1:
+		return false
+	var player: AudioStreamPlayer = _pool[slot]
+	_order[slot] = _counter
+	player.stream = stream
+	player.bus = bus_name
+	player.volume_db = db
+	player.play()
+	return true
+
+
+## Slot 2D: primo libero; altrimenti, se prioritario, il più vecchio; altrimenti -1.
+func _slot_2d(priority: bool) -> int:
+	var oldest: int = 0
+	for i: int in _pool_2d.size():
+		if not _pool_2d[i].playing:
+			return i
+		if _order_2d[i] < _order_2d[oldest]:
+			oldest = i
+	return oldest if priority else -1
+
+
+## Slot non posizionale: stessa regola di `_slot_2d`.
+func _slot_1d(priority: bool) -> int:
+	var oldest: int = 0
+	for i: int in _pool.size():
+		if not _pool[i].playing:
+			return i
+		if _order[i] < _order[oldest]:
+			oldest = i
+	return oldest if priority else -1

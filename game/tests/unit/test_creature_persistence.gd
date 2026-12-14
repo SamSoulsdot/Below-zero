@@ -1,0 +1,301 @@
+extends TestCase
+## Persistenza della creatura: `CreatureBrain.to_dict/from_dict` e
+## `CreatureActor.save_state/restore_state` (formato versione 1).
+
+const DT: float = 0.05
+const LAIR: Vector2i = Vector2i(10, 0)
+
+var _def: CreatureDef
+var _brain: CreatureBrain
+
+
+func before_each() -> void:
+	_def = CreatureDef.ambusher()
+	_brain = _new_brain()
+
+
+func _new_brain() -> CreatureBrain:
+	var brain: CreatureBrain = CreatureBrain.new()
+	brain.setup(_def, LAIR)
+	return brain
+
+
+func _px(cell_x: float) -> Vector2:
+	return Vector2((cell_x + 0.5) * CreatureBrain.CELL_PX, 8.0)
+
+
+func _tick(brain: CreatureBrain, player_pos: Vector2) -> Dictionary:
+	return (
+		brain
+		. tick(
+			DT,
+			{
+				"creature_pos": _px(10.0),
+				"player_pos": player_pos,
+				"noise": 0.0,
+				"light_on_creature": 0.0,
+				"player_has_line_of_sight": true,
+			}
+		)
+	)
+
+
+func _is_json_safe(value: Variant) -> bool:
+	match typeof(value):
+		TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_BOOL:
+			return true
+		TYPE_ARRAY:
+			for item: Variant in value:
+				if not _is_json_safe(item):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			var dict: Dictionary = value
+			for key: Variant in dict:
+				if typeof(key) != TYPE_STRING or not _is_json_safe(dict[key]):
+					return false
+			return true
+	return false
+
+
+func test_round_trip_for_every_machine_state() -> void:
+	for state_id: int in CreatureBrain.State.values():
+		var source: CreatureBrain = _new_brain()
+		source._state = state_id as CreatureBrain.State
+		source._state_time = 0.3
+		source._light_time = 0.1
+		source._cooldown = 1.25
+		source._arrival_flag = true
+		var data: Dictionary = source.to_dict()
+		var target: CreatureBrain = _new_brain()
+		assert_true(target.from_dict(data), "stato %d accettato" % state_id)
+		var offensive: bool = (
+			state_id == CreatureBrain.State.TELEGRAPH or state_id == CreatureBrain.State.ATTACK
+		)
+		if offensive:
+			# Regola di sicurezza: nessun ripristino offensivo.
+			assert_eq(target.get_state(), CreatureBrain.State.ALERT, "stato %d" % state_id)
+		else:
+			assert_eq(target.get_state(), state_id as CreatureBrain.State, "stato %d" % state_id)
+			assert_eq(target.to_dict(), data, "round-trip identico, stato %d" % state_id)
+
+
+func test_restore_during_telegraph_does_not_hit_immediately() -> void:
+	# Giocatore adiacente: il telegraph era quasi concluso (0,69 di 0,7 s).
+	var source: CreatureBrain = _new_brain()
+	source._state = CreatureBrain.State.TELEGRAPH
+	source._state_time = _def.telegraph_duration - 0.01
+	var data: Dictionary = source.to_dict()
+	var target: CreatureBrain = _new_brain()
+	assert_true(target.from_dict(data))
+	var hits: int = 0
+	var elapsed: float = 0.0
+	while elapsed < _def.alert_duration + _def.telegraph_duration - DT:
+		var out: Dictionary = _tick(target, _px(10.5))
+		if (out["events"] as Array).has(&"attack_hit"):
+			hits += 1
+		elapsed += DT
+	assert_eq(hits, 0, "nessun colpo prima del preavviso e di un nuovo telegraph completo")
+	assert_true(target._cooldown > 0.0 or target.get_state() != CreatureBrain.State.ATTACK)
+
+
+func test_restore_during_attack_does_not_hit_immediately() -> void:
+	var source: CreatureBrain = _new_brain()
+	source._state = CreatureBrain.State.ATTACK
+	var target: CreatureBrain = _new_brain()
+	assert_true(target.from_dict(source.to_dict()))
+	assert_eq(target.get_state(), CreatureBrain.State.ALERT)
+	assert_true(target._cooldown >= _def.attack_cooldown, "cooldown d'attacco pieno")
+	var out: Dictionary = _tick(target, _px(10.5))
+	assert_false((out["events"] as Array).has(&"attack_hit"))
+	assert_eq(out["telegraph_progress"], 0.0)
+
+
+func test_malformed_data_is_rejected_without_changing_the_state() -> void:
+	_brain._state = CreatureBrain.State.SEARCH
+	_brain._state_time = 2.0
+	_brain._cooldown = 0.5
+	var before: Dictionary = _brain.to_dict()
+	var good: Dictionary = before.duplicate(true)
+	var cases: Array[Dictionary] = []
+	cases.append({})
+	var bad: Dictionary = good.duplicate(true)
+	bad["state"] = 99
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["state"] = -1
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["state"] = "SEARCH"
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["state"] = 2.5
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["state_time"] = -1.0
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["cooldown"] = NAN
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["light_time"] = INF
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["cooldown"] = "1.0"
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["arrival"] = 1
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["lair"] = [1, 2, 3]
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["lair"] = [0, 0]
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["lair"] = "10,0"
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad.erase("state_time")
+	cases.append(bad)
+	for i: int in cases.size():
+		assert_false(_brain.from_dict(cases[i]), "caso malformato %d" % i)
+		assert_eq(_brain.to_dict(), before, "stato invariato, caso %d" % i)
+
+
+func test_unknown_or_missing_version_is_rejected() -> void:
+	var before: Dictionary = _brain.to_dict()
+	for version: Variant in [0, 2, 999, "1", 1.5, null]:
+		var data: Dictionary = before.duplicate(true)
+		data["v"] = version
+		assert_false(_brain.from_dict(data), "versione %s" % str(version))
+	var without: Dictionary = before.duplicate(true)
+	without.erase("v")
+	assert_false(_brain.from_dict(without))
+	assert_eq(_brain.to_dict(), before)
+	var unconfigured: CreatureBrain = CreatureBrain.new()
+	assert_false(unconfigured.from_dict(before), "senza setup() non si ripristina")
+
+
+func test_timers_are_clamped_on_save_and_on_load() -> void:
+	# Il tempo di stato cresce senza limite in DORMANT: il salvataggio deve restare valido.
+	for i: int in 3:
+		_brain._state_time += 1.0e6
+	var data: Dictionary = _brain.to_dict()
+	assert_eq(data["state_time"], CreatureBrain.MAX_SAVED_TIMER)
+	var hostile: Dictionary = data.duplicate(true)
+	hostile["state_time"] = 1.0e12
+	hostile["cooldown"] = 5.0e9
+	hostile["light_time"] = 1.0e30
+	var target: CreatureBrain = _new_brain()
+	assert_true(target.from_dict(hostile))
+	var restored: Dictionary = target.to_dict()
+	assert_eq(restored["state_time"], CreatureBrain.MAX_SAVED_TIMER)
+	assert_eq(restored["cooldown"], CreatureBrain.MAX_SAVED_TIMER)
+	assert_eq(restored["light_time"], CreatureBrain.MAX_SAVED_TIMER)
+
+
+func test_to_dict_survives_json_and_var_to_str_without_loss() -> void:
+	_brain._state = CreatureBrain.State.RETREAT
+	_brain._state_time = 1.5
+	_brain._light_time = 0.25
+	_brain._cooldown = 1.75
+	_brain._arrival_flag = true
+	var data: Dictionary = _brain.to_dict()
+	assert_true(_is_json_safe(data), "solo int, float, String, bool, Array, Dictionary")
+	var via_json: Variant = JSON.parse_string(JSON.stringify(data))
+	assert_true(via_json is Dictionary)
+	var from_json: CreatureBrain = _new_brain()
+	assert_true(from_json.from_dict(via_json), "dopo JSON (int diventano float)")
+	assert_eq(from_json.to_dict(), data)
+	var via_var: Variant = str_to_var(var_to_str(data))
+	assert_eq(via_var, data)
+	var from_var: CreatureBrain = _new_brain()
+	assert_true(from_var.from_dict(via_var))
+	assert_eq(from_var.to_dict(), data)
+
+
+# --- Attore -----------------------------------------------------------------
+
+
+func _new_actor(model: WorldModel) -> CreatureActor:
+	var actor: CreatureActor = CreatureActor.new()
+	actor.setup(model)
+	return actor
+
+
+func test_actor_round_trip_through_json() -> void:
+	var model: WorldModel = WorldModel.new(WorldParams.DEFAULT_SEED)
+	var source: CreatureActor = _new_actor(model)
+	source.brain._state = CreatureBrain.State.SEARCH
+	source.brain._state_time = 2.0
+	var data: Dictionary = source.save_state()
+	assert_true(_is_json_safe(data))
+	var parsed: Variant = JSON.parse_string(JSON.stringify(data))
+	var target: CreatureActor = _new_actor(model)
+	assert_true(target.restore_state(parsed))
+	assert_vec2_almost_eq(target.position, source.position, 0.001)
+	assert_eq(target.state, CreatureBrain.State.SEARCH)
+	assert_eq(target.brain.get_state(), CreatureBrain.State.SEARCH)
+	assert_eq(target.save_state(), data)
+	source.free()
+	target.free()
+
+
+func test_actor_restore_in_attack_resumes_non_offensive() -> void:
+	var model: WorldModel = WorldModel.new(WorldParams.DEFAULT_SEED)
+	var source: CreatureActor = _new_actor(model)
+	source.brain._state = CreatureBrain.State.TELEGRAPH
+	source.brain._state_time = 0.6
+	var target: CreatureActor = _new_actor(model)
+	assert_true(target.restore_state(source.save_state()))
+	assert_eq(target.state, CreatureBrain.State.ALERT)
+	assert_eq(target.telegraph_progress, 0.0)
+	source.free()
+	target.free()
+
+
+func test_actor_rejects_malformed_data_without_changes() -> void:
+	var model: WorldModel = WorldModel.new(WorldParams.DEFAULT_SEED)
+	var actor: CreatureActor = _new_actor(model)
+	actor.brain._state = CreatureBrain.State.SEARCH
+	var before: Dictionary = actor.save_state()
+	var before_pos: Vector2 = actor.position
+	var solid: Vector2i = actor.lair_cell()
+	while not model.is_solid(solid):
+		solid += Vector2i(1, 0)
+	var good: Dictionary = before.duplicate(true)
+	var cases: Array[Dictionary] = []
+	cases.append({})
+	var bad: Dictionary = good.duplicate(true)
+	bad["v"] = 2
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["pos"] = [1.0]
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["pos"] = [NAN, 0.0]
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["pos"] = ["a", "b"]
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["pos"] = [1.0e12, 0.0]
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["pos"] = [WorldParams.cell_center(solid).x, WorldParams.cell_center(solid).y]
+	cases.append(bad)
+	bad = good.duplicate(true)
+	bad["brain"] = 5
+	cases.append(bad)
+	bad = good.duplicate(true)
+	(bad["brain"] as Dictionary)["state"] = 77
+	cases.append(bad)
+	for i: int in cases.size():
+		assert_false(actor.restore_state(cases[i]), "caso malformato %d" % i)
+		assert_eq(actor.save_state(), before, "stato invariato, caso %d" % i)
+		assert_vec2_almost_eq(actor.position, before_pos, 0.001)
+	var detached: CreatureActor = CreatureActor.new()
+	assert_false(detached.restore_state(before), "senza mondo non si ripristina")
+	detached.free()
+	actor.free()

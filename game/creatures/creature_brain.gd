@@ -14,6 +14,12 @@ const CELL_PX: float = 16.0
 const LAIR_ARRIVAL_PX: float = 2.0
 ## Oltre questa distanza (in multipli del raggio d'attacco) il telegraph si annulla.
 const TELEGRAPH_BREAK_FACTOR: float = 1.5
+## Versione del formato di `to_dict()`.
+const SAVE_VERSION: int = 1
+## Limite (s) dei timer salvati: il tempo di stato cresce senza limite in DORMANT, e un
+## valore illimitato non deve far rifiutare il salvataggio (regressione M2). Le soglie di
+## gioco sono tutte molto più piccole.
+const MAX_SAVED_TIMER: float = 600.0
 
 var _def: CreatureDef
 var _lair_cell: Vector2i = Vector2i.ZERO
@@ -34,6 +40,86 @@ func setup(def: CreatureDef, lair_cell: Vector2i) -> void:
 	_state_time = 0.0
 	_light_time = 0.0
 	_cooldown = 0.0
+
+
+## Stato serializzabile (solo int, float, String, bool, Array, Dictionary). Contiene lo stato
+## della macchina, i timer (limitati a `MAX_SAVED_TIMER`) e la tana (per riconoscere un
+## salvataggio di un altro mondo). La mappa di distanze, la posizione e la definizione sono
+## derivate e non si salvano.
+func to_dict() -> Dictionary:
+	return {
+		"v": SAVE_VERSION,
+		"state": int(_state),
+		"state_time": clampf(_state_time, 0.0, MAX_SAVED_TIMER),
+		"light_time": clampf(_light_time, 0.0, MAX_SAVED_TIMER),
+		"cooldown": clampf(_cooldown, 0.0, MAX_SAVED_TIMER),
+		"arrival": _arrival_flag,
+		"lair": [_lair_cell.x, _lair_cell.y],
+	}
+
+
+## Ripristina lo stato da `to_dict()`. Restituisce false, lasciando lo stato invariato, se i
+## dati sono malformati (versione sconosciuta, tipi errati, enum fuori intervallo, timer
+## negativi o non finiti, tana diversa) o se `setup()` non è stato chiamato. Timer troppo
+## grandi vengono limitati. Regola di sicurezza (P-41, margine per il giocatore): una creatura
+## salvata in TELEGRAPH o ATTACK riprende in ALERT (preavviso `alert_duration`, poi
+## inseguimento e nuovo telegraph completo) con il cooldown d'attacco pieno: nessun colpo
+## immediato al caricamento.
+func from_dict(data: Dictionary) -> bool:
+	if _def == null:
+		return false
+	var parsed: Dictionary = _parse_save(data)
+	if parsed.is_empty():
+		return false
+	_state = parsed["state"]
+	_state_time = parsed["state_time"]
+	_light_time = parsed["light_time"]
+	_cooldown = parsed["cooldown"]
+	_arrival_flag = parsed["arrival"]
+	if _state == State.TELEGRAPH or _state == State.ATTACK:
+		_enter(State.ALERT)
+		_light_time = 0.0
+		_cooldown = maxf(_cooldown, _def.attack_cooldown)
+	return true
+
+
+## Valida i dati salvati senza toccare lo stato; dizionario vuoto se malformati.
+func _parse_save(data: Dictionary) -> Dictionary:
+	var version: Variant = _int_of(data.get("v"))
+	var state_value: Variant = _int_of(data.get("state"))
+	var state_time: Variant = _timer_of(data.get("state_time"))
+	var light_time: Variant = _timer_of(data.get("light_time"))
+	var cooldown: Variant = _timer_of(data.get("cooldown"))
+	var lair: Variant = data.get("lair")
+	var valid: bool = (
+		version != null
+		and int(version) == SAVE_VERSION
+		and state_value != null
+		and int(state_value) >= 0
+		and int(state_value) < State.size()
+		and state_time != null
+		and light_time != null
+		and cooldown != null
+		and typeof(data.get("arrival")) == TYPE_BOOL
+		and lair is Array
+		and (lair as Array).size() == 2
+	)
+	if not valid:
+		return {}
+	var lair_x: Variant = _int_of((lair as Array)[0])
+	var lair_y: Variant = _int_of((lair as Array)[1])
+	if lair_x == null or lair_y == null:
+		return {}
+	# Confronto a 64 bit: Vector2i tronca a 32 bit e accetterebbe `lair.x + 2^32`.
+	if int(lair_x) != _lair_cell.x or int(lair_y) != _lair_cell.y:
+		return {}
+	return {
+		"state": int(state_value) as State,
+		"state_time": float(state_time),
+		"light_time": float(light_time),
+		"cooldown": float(cooldown),
+		"arrival": data["arrival"],
+	}
 
 
 ## Mappa di distanze dal giocatore, condivisa e fornita dal chiamante.
@@ -204,6 +290,27 @@ func _enter(next: State) -> void:
 func _at_lair() -> bool:
 	var center: Vector2 = (Vector2(_lair_cell) + Vector2(0.5, 0.5)) * CELL_PX
 	return _creature_pos.distance_to(center) <= LAIR_ARRIVAL_PX
+
+
+## Intero da un valore salvato (int, o float senza parte frazionaria come dopo JSON) o null.
+static func _int_of(value: Variant) -> Variant:
+	if typeof(value) == TYPE_INT:
+		return value
+	if typeof(value) == TYPE_FLOAT:
+		var number: float = value
+		if is_finite(number) and absf(number) < 1.0e9 and number == floorf(number):
+			return int(number)
+	return null
+
+
+## Timer da un valore salvato: null se non numerico, non finito o negativo; altrimenti limitato.
+static func _timer_of(value: Variant) -> Variant:
+	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+		return null
+	var number: float = value
+	if not is_finite(number) or number < 0.0:
+		return null
+	return minf(number, MAX_SAVED_TIMER)
 
 
 func _cell_of(pos: Vector2) -> Vector2i:

@@ -4,11 +4,16 @@ extends Node2D
 ## mondo. La creatura non è uccidibile e non è mai obbligatoria: sta in un nascondiglio
 ## (la camera più vicina oltre `MIN_LAIR_DISTANCE` dalla partenza), reagisce a rumore e a
 ## vista, annuncia l'attacco (telegraph ≥ 0,5 s) e si ritira alla luce diretta della lampada.
-## `narrative_role` resta indefinito (slot N non assegnati). Nessun testo, nessun audio.
+## `narrative_role` resta indefinito (slot N non assegnati). Nessun testo; l'audio
+## (suono del preavviso) è di WorldRoot, tramite `event_raised`.
 
 signal hit_player(damage: int)
 signal event_raised(event: StringName)
 
+## Versione del formato di `save_state()`.
+const SAVE_VERSION: int = 1
+## Limite (px) di una coordinata salvata: oltre è dato corrotto.
+const MAX_COORD_PX: float = 1.0e7
 const SPRITE_PATH: String = "res://assets/art/creature.png"
 const FRAME_SIZE: Vector2i = Vector2i(32, 32)
 const FRAME_ANCHOR: Vector2 = Vector2(16.0, 31.0)
@@ -91,6 +96,61 @@ func reset() -> void:
 	_ai_clock = 0.0
 	_map_clock = 0.0
 	_lair_map.rebuild(_is_solid, _lair_cell)
+
+
+## Stato serializzabile: posizione (px) e stato del cervello. Mappe di distanze, animazione,
+## ultimo output e orologi interni sono derivati e non si salvano.
+func save_state() -> Dictionary:
+	return {
+		"v": SAVE_VERSION,
+		"pos": [position.x, position.y],
+		"brain": brain.to_dict(),
+	}
+
+
+## Ripristina lo stato di `save_state()` (dopo `setup()`). Restituisce false, senza alterare
+## nulla, se i dati sono malformati, la posizione non è finita o cade in roccia, o il cervello
+## è rifiutato. La regola di ripristino durante telegraph/attacco è in `CreatureBrain.from_dict`:
+## la creatura riprende in preavviso, non colpisce subito.
+func restore_state(data: Dictionary) -> bool:
+	if world == null:
+		return false
+	var version: Variant = CreatureBrain._int_of(data.get("v"))
+	var brain_value: Variant = data.get("brain")
+	var new_pos: Variant = _parse_position(data.get("pos"))
+	if version == null or int(version) != SAVE_VERSION or new_pos == null:
+		return false
+	if not (brain_value is Dictionary):
+		return false
+	var probe: CreatureBrain = CreatureBrain.new()
+	probe.setup(def, _lair_cell)
+	if not probe.from_dict(brain_value):
+		return false
+	brain.from_dict(brain_value)
+	position = new_pos
+	state = brain.get_state()
+	telegraph_progress = 0.0
+	_last_output = {}
+	_ai_clock = 0.0
+	# La mappa di inseguimento si ricostruisce al primo `advance`.
+	_map_clock = MAP_INTERVAL
+	_lair_map.rebuild(_is_solid, _lair_cell)
+	return true
+
+
+## Posizione salvata valida (finita, entro `MAX_COORD_PX`, non in roccia) o null.
+func _parse_position(value: Variant) -> Variant:
+	if not (value is Array) or (value as Array).size() != 2:
+		return null
+	var coords: Array = value
+	for coord: Variant in coords:
+		var is_number: bool = typeof(coord) == TYPE_FLOAT or typeof(coord) == TYPE_INT
+		if not is_number or not is_finite(float(coord)) or absf(float(coord)) > MAX_COORD_PX:
+			return null
+	var point: Vector2 = Vector2(float(coords[0]), float(coords[1]))
+	if world.is_solid(WorldParams.cell_of_point(point)):
+		return null
+	return point
 
 
 func lair_cell() -> Vector2i:

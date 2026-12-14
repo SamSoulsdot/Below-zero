@@ -17,6 +17,7 @@ stretch_shrink = 2
 
 [node name="WorldViewport" type="SubViewport" parent="WorldViewportContainer"]
 handle_input_locally = false
+audio_listener_enable_2d = true
 size = Vector2i(270, 600)
 render_target_update_mode = 4
 

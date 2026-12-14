@@ -3,7 +3,7 @@ extends SceneTree
 ##
 ## Uso (vedi tools/check_game.py --visual):
 ##   godot --path game --rendering-driver opengl3 \
-##     --script res://tests/integration/capture_main.gd -- --out=/percorso/file.png
+##     --script res://tests/integration/capture_main.gd -- --ephemeral --out=/percorso/file.png
 ##
 ## Non gira con `--headless` (il driver headless non disegna). Stampa la GPU usata:
 ## con Xvfb/Mesa è rendering software, con un PC dotato di GPU è l'hardware reale.
@@ -29,4 +29,14 @@ func _initialize() -> void:
 		quit(1)
 		return
 	print("CAPTURE_OK %s" % out_path)
-	quit(0)
+	# Regressione «mondo grigio» (Android, 2026-12-14). Due controlli:
+	# 1. sonda: il driver disegna gli elementi 2D illuminati (indipendente dallo stato);
+	# 2. immagine del mondo: tessere illuminate attorno al giocatore, con variazione
+	#    (stato noto solo con `--ephemeral`: Energia piena, nessun salvataggio locale).
+	var check: Dictionary = RenderCheck.evaluate(main.call("world_image") as Image)
+	print(RenderCheck.format(check))
+	var probe: RenderProbe = RenderProbe.new()
+	root.add_child(probe)
+	var probe_result: Dictionary = await probe.run()
+	print(RenderProbe.format(probe_result))
+	quit(0 if check["ok"] and probe_result["ok"] else 1)

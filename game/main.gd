@@ -9,6 +9,8 @@ extends Node
 ## Segnale di avvio riconosciuto da tools/check_game.py (solo build di debug).
 const BOOT_MARKER: String = "BOOT_OK main_scene_ready"
 const SAVE_PATH: String = "user://saves/world_slot1.bzw"
+## Attesa prima dell'autocontrollo di rendering (solo debug, vedi `RenderProbe`).
+const RENDER_CHECK_DELAY_S: float = 2.5
 
 var world_root: WorldRoot
 var touch_controls: TouchControls
@@ -54,6 +56,8 @@ func _ready() -> void:
 	_apply_scale()
 	if OS.is_debug_build():
 		print(BOOT_MARKER)
+		if DisplayServer.get_name() != "headless":
+			get_tree().create_timer(RENDER_CHECK_DELAY_S).timeout.connect(_render_self_check)
 
 
 func _on_settings_changed(changed: GameSettings) -> void:
@@ -73,3 +77,25 @@ func _apply_scale() -> void:
 	var physical: Vector2i = get_window().size
 	var result: Dictionary = ViewScale.compute(physical)
 	_container.stretch_shrink = result["k"]
+
+
+## Immagine corrente della vista del mondo (bassa risoluzione, post-elaborazione inclusa).
+func world_image() -> Image:
+	return _viewport.get_texture().get_image()
+
+
+## Solo build di debug: verifica che il driver disegni gli elementi 2D illuminati
+## (`RenderProbe`, indipendente dallo stato) e scrive l'esito nel log (marcatore
+## `RENDER_CHECK`), così il test su dispositivo/emulatore lo rileva. Il controllo
+## dell'immagine del mondo (`WORLD_CHECK`) è solo informativo: dipende da Energia e
+## posizione e darebbe falsi allarmi con la lampada al minimo.
+func _render_self_check() -> void:
+	var probe: RenderProbe = RenderProbe.new()
+	add_child(probe)
+	var result: Dictionary = await probe.run()
+	probe.queue_free()
+	if result["ok"] or result["skipped"]:
+		print(RenderProbe.format(result))
+	else:
+		push_error(RenderProbe.format(result))
+	print(RenderCheck.format(RenderCheck.evaluate(world_image())))
