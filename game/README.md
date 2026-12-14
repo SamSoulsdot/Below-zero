@@ -76,6 +76,17 @@ xvfb-run -a -s "-screen 0 540x1200x24" $GODOT --path game --rendering-driver ope
 Il kit grafico (`assets/art/`) è prodotto da `tools/art/` (`python3 tools/art/gen_kit.py`; `check_kit.py` lo verifica):
 è **procedurale, categoria 2 di Q-21, in bozza**; il giudizio finale è del proprietario in scena (D-05).
 
+## Build Android di debug (predisposta, non ancora eseguita)
+
+`game/export_presets.cfg` (preset «Android Debug», arm64-v8a, Compatibility, portrait, senza Gradle) e
+`.github/workflows/android-debug.yml` compilano un APK **di debug** per le prove su dispositivo: controlli
+(`check_docs`, `check_game`, lint, test) → template ufficiali 4.8-stable (SHA-512 fissato) → export → verifica
+(`tools/android/verify_apk.py`: ZIP, package, ABI, orientamento, renderer, firma) → Artifact; un secondo job prova
+l'avvio su emulatore x86_64 (GPU software, nessuna prestazione). Il job `publish-apk` ricrea il ramo `android-apk` (un solo commit con APK, sha256 e report) per poter recuperare l'APK con `git fetch origin android-apk` anche dove l'API degli Artifact è bloccata; il repository è pubblico, quindi l'APK di debug lo è; si disattiva eliminando il job. Nessun segreto: la chiave di firma è effimera, quindi
+una nuova build va installata dopo aver **disinstallato** la precedente. Identificativo, versione e firma sono
+provvisori (**Q-26**; la firma di release è in Q-23). Finché la pipeline non è eseguita in CI e l'APK non è provato su un
+dispositivo, **nulla di Android è verificato**: `tools/test_android_tools.py` prova solo i parser.
+
 ## Struttura
 
 `core/` (autoload `Game`, `EventBus`; `Rng`, `ViewScale`) · `world/gen/` (generazione pura e validatore) · `world/runtime/`
@@ -89,7 +100,7 @@ Le altre cartelle di `docs/TECHNICAL_DESIGN.md` §2.5 contengono solo `.gitkeep`
 
 ## Limiti noti
 
-- **Export Android non eseguito**: mancano SDK/NDK/build-tools e `dl.google.com` non è raggiungibile.
+- **Export Android non eseguito nel container**: mancano SDK/NDK/build-tools e `dl.google.com` non è raggiungibile; la pipeline in `.github/workflows/` è predisposta ma non ancora eseguita (vedi sopra).
 - Nessuna misura su dispositivo; ogni prestazione resta «non eseguita» (spike S1–S10). I tempi misurati nel container
   (generazione ≈6 ms/chunk, costruzione vista ≈3 ms/chunk headless) **non** valgono per un telefono.
 - Controlli touch verificati con eventi simulati e con il mouse emulato, **non** su touchscreen reale.
