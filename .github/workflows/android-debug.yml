@@ -194,7 +194,6 @@ jobs:
           SOURCE_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
         run: |
-          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Pubblicazione"
           cd out
           sha256sum -c below-zero-debug-arm64.apk.sha256
           git init -q -b android-apk
