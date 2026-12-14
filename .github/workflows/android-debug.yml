@@ -41,17 +41,20 @@ jobs:
 
       - name: Controlli documentali e degli strumenti
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Controlli documentali"
           python3 tools/check_docs.py
           python3 tools/test_check_docs.py
           python3 tools/test_android_tools.py
 
       - name: Controlli del gioco (gdformat, gdlint, importazione, test, avvio, editor)
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Controlli del gioco"
           python3 tools/setup_lint.py
           python3 tools/check_game.py --require-lint
 
       - name: Android SDK (build-tools, platform, platform-tools; cmdline-tools è già sul runner)
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Android SDK"
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKM" || { echo "sdkmanager non trovato in $SDK"; exit 1; }
@@ -67,11 +70,13 @@ jobs:
 
       - name: Template di export e impostazioni Android dell'editor
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Template e impostazioni"
           python3 tools/android/setup_android.py templates
           python3 tools/android/setup_android.py env --sdk "$ANDROID_SDK_DIR" --java-home "$JAVA_HOME"
 
       - name: Esporta APK di debug (arm64-v8a) e APK di prova x86_64 per l'emulatore
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Export"
           mkdir -p build/smoke
           GODOT="$(python3 tools/setup_godot.py --print-path)"
           cd game
@@ -85,6 +90,7 @@ jobs:
 
       - name: Verifica degli APK (struttura, package, ABI, orientamento, renderer, firma)
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Verifica APK"
           python3 tools/android/verify_apk.py build/below-zero-debug-arm64.apk \
             --sdk "$ANDROID_SDK_DIR" --build-tools "$BUILD_TOOLS" --package "$PACKAGE_ID" --abis arm64-v8a \
             --json build/verify-report.json
@@ -94,6 +100,7 @@ jobs:
 
       - name: Informazioni di build
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Informazioni di build"
           cd build
           sha256sum below-zero-debug-arm64.apk | tee below-zero-debug-arm64.apk.sha256
           {
@@ -186,6 +193,7 @@ jobs:
           SOURCE_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
         run: |
+          source "$GITHUB_WORKSPACE/tools/android/ci_trap.sh" "Pubblicazione"
           cd out
           sha256sum -c below-zero-debug-arm64.apk.sha256
           git init -q -b android-apk
