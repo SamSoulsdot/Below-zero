@@ -31,7 +31,7 @@ func test_every_effect_is_valid() -> void:
 		assert_false(stream.stereo, str(id))
 		assert_true(stream.data.size() > 0, "dati vuoti: %s" % id)
 		var seconds: float = float(stream.data.size() / 2) / SfxSynth.MIX_RATE
-		var max_seconds: float = 4.0 if SfxSynth.is_loop(id) else 2.0
+		var max_seconds: float = 22.0 if SfxSynth.is_bed(id) else 2.0
 		assert_true(seconds >= 0.05 and seconds <= max_seconds, "durata %s: %f" % [id, seconds])
 		print("[audio] %s: durata %.3f s" % [id, seconds])
 
@@ -54,8 +54,6 @@ func test_peak_is_limited_and_reached() -> void:
 
 func test_fades_avoid_clicks() -> void:
 	for id: StringName in SfxSynth.ALL_IDS:
-		if SfxSynth.is_loop(id):
-			continue
 		var s: PackedInt32Array = _samples(SfxSynth.build(id))
 		assert_eq(s[0], 0, "inizio non nullo: %s" % id)
 		assert_eq(s[s.size() - 1], 0, "fine non nulla: %s" % id)
@@ -225,29 +223,25 @@ func test_no_clicks_between_consecutive_samples() -> void:
 		var worst: int = 0
 		for i: int in range(1, s.size()):
 			worst = maxi(worst, absi(s[i] - s[i - 1]))
-		if SfxSynth.is_loop(id):
-			# Giunzione del loop: ultimo -> primo campione.
-			worst = maxi(worst, absi(s[0] - s[s.size() - 1]))
 		var ratio: float = float(worst) / 32767.0
 		print("[audio] salto max %s: %.3f" % [id, ratio])
 		var limit: float = 0.6 if noisy.has(id) else 0.35
 		assert_true(ratio <= limit, "salto %s: %.3f" % [id, ratio])
 
 
-func test_new_effects_exist_and_loops_are_looped() -> void:
+func test_new_effects_exist_and_beds_never_use_the_engine_loop() -> void:
 	var ids: Array[StringName] = [
 		&"ladder", &"land", &"whoosh", &"shaft_scrape", &"creature_scrape", &"creature_breath"
 	]
 	for id: StringName in ids:
 		assert_true(SfxSynth.has_effect(id), str(id))
-		assert_false(SfxSynth.is_loop(id), str(id))
+		assert_false(SfxSynth.is_bed(id), str(id))
 		assert_eq(SfxSynth.build(id).loop_mode, AudioStreamWAV.LOOP_DISABLED, str(id))
 	for id: StringName in [&"ambience_upper", &"ambience_lower"]:
 		var stream: AudioStreamWAV = SfxSynth.build(id)
-		assert_true(SfxSynth.is_loop(id), str(id))
-		assert_eq(stream.loop_mode, AudioStreamWAV.LOOP_FORWARD, str(id))
-		assert_eq(stream.loop_begin, 0)
-		assert_eq(stream.loop_end, stream.data.size() / 2)
+		assert_true(SfxSynth.is_bed(id), str(id))
+		# Il loop di AudioStreamWAV mandava in crash il thread audio su Android (ciclo 3).
+		assert_eq(stream.loop_mode, AudioStreamWAV.LOOP_DISABLED, str(id))
 		assert_true(SfxSynth.peak_of(id) <= 0.15, "bed molto basso: %s" % id)
 
 
@@ -260,17 +254,20 @@ func test_raw_samples_are_finite() -> void:
 	assert_eq(bad, 0, "campioni non finiti")
 
 
-func test_ambience_loop_seam_is_continuous_and_beds_differ() -> void:
+func test_ambience_content_repeats_exactly_and_beds_differ() -> void:
 	var upper: PackedInt32Array = _samples(SfxSynth.build(SfxSynth.AMBIENCE_UPPER))
 	var lower: PackedInt32Array = _samples(SfxSynth.build(SfxSynth.AMBIENCE_LOWER))
+	var base: int = int(SfxSynth.AMBIENCE_SECONDS * SfxSynth.MIX_RATE)
 	for s: PackedInt32Array in [upper, lower]:
-		var seam: int = absi(s[0] - s[s.size() - 1])
-		var worst: int = 0
-		for i: int in range(1, s.size()):
-			worst = maxi(worst, absi(s[i] - s[i - 1]))
-		print("[audio] giunzione: %d, salto massimo interno: %d" % [seam, worst])
-		assert_true(seam <= worst * 2 + 8, "clic alla giunzione: %d vs %d" % [seam, worst])
-		assert_true(float(seam) / 32767.0 < 0.01, "giunzione %d" % seam)
+		assert_eq(s.size(), base * SfxSynth.AMBIENCE_REPEATS, "durata del bed")
+		# Dopo le dissolvenze il contenuto è periodico: il secondo e il terzo periodo coincidono.
+		var diff: int = 0
+		for i: int in base:
+			diff += absi(s[base * 2 + i] - s[base * 3 + i])
+		assert_eq(diff, 0, "contenuto periodico")
+		# Estremi nulli (dissolvenza lunga): nessuno scatto quando il bed viene rilanciato.
+		assert_eq(s[0], 0)
+		assert_eq(s[s.size() - 1], 0)
 	assert_true(upper != lower, "bed distinti")
 	# Il bed inferiore e' piu' scuro: energia di variazione tra campioni minore.
 	var rough_up: int = 0
@@ -345,5 +342,22 @@ func test_set_ambience_is_idempotent_and_crossfades() -> void:
 	assert_false(director.is_ambience_playing(1), "spento a fine dissolvenza")
 	assert_almost_eq(director._ambience_players[0].volume_db, 0.0, 0.5)
 	assert_eq(director._ambience_players[0].bus, AudioDirector.BUS_AMBIENCE)
+	tree.root.remove_child(director)
+	director.free()
+
+
+func test_beds_are_relaunched_by_the_director_when_they_finish() -> void:
+	var director: AudioDirector = AudioDirector.new()
+	tree.root.add_child(director)
+	await tree.process_frame
+	director.set_ambience(1)
+	assert_true(director.is_ambience_playing(1))
+	director._ambience_players[1].stop()
+	assert_false(director.is_ambience_playing(1))
+	director._ambience_players[1].finished.emit()
+	assert_true(director.is_ambience_playing(1), "il bed richiesto riparte alla fine dello stream")
+	# Un bed non richiesto non riparte.
+	director._ambience_players[0].finished.emit()
+	assert_false(director.is_ambience_playing(0))
 	tree.root.remove_child(director)
 	director.free()

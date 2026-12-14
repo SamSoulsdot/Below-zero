@@ -105,6 +105,8 @@ func _ready() -> void:
 		ambience_player.bus = BUS_AMBIENCE
 		ambience_player.volume_db = AMBIENCE_OFF_DB
 		add_child(ambience_player)
+		# Nessun loop del motore: alla fine dello stream (dissolvenze incluse) si rilancia.
+		ambience_player.finished.connect(_on_bed_finished.bind(_ambience_players.size()))
 		_ambience_players.append(ambience_player)
 	warm_up()
 	if _ambience_level != -1:
@@ -202,7 +204,7 @@ func allow_at(id: StringName, now_ms: int) -> bool:
 ## Ritorna false se ignoto, limitato o senza player liberi (silenzio, mai errore).
 func play(id: StringName, position: Variant = null) -> bool:
 	var stream: AudioStreamWAV = get_stream(id)
-	if stream == null or not is_inside_tree() or SfxSynth.is_loop(id):
+	if stream == null or not is_inside_tree() or SfxSynth.is_bed(id):
 		return false
 	if not allow_at(id, Time.get_ticks_msec()):
 		return false
@@ -285,6 +287,13 @@ func is_ambience_playing(level: int) -> bool:
 	if level < 0 or level >= _ambience_players.size():
 		return false
 	return _ambience_players[level].playing
+
+
+## Fine di uno stream di bed: se è ancora quello richiesto lo si rilancia (dissolvenza lunga
+## ai suoi estremi, quindi nessuno scatto udibile).
+func _on_bed_finished(index: int) -> void:
+	if index == _ambience_level and is_inside_tree():
+		_ambience_players[index].play()
 
 
 func _stop_silent_beds() -> void:

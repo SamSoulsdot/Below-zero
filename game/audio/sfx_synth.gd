@@ -36,11 +36,17 @@ const WHOOSH: StringName = &"whoosh"
 const SHAFT_SCRAPE: StringName = &"shaft_scrape"
 const CREATURE_SCRAPE: StringName = &"creature_scrape"
 const CREATURE_BREATH: StringName = &"creature_breath"
-## Bed ambientali in loop (durata AMBIENCE_SECONDS, senza dissolvenze: giunzione continua).
+## Bed ambientali continui. Il contenuto base dura AMBIENCE_SECONDS (periodo intero) ed è ripetuto
+## AMBIENCE_REPEATS volte in uno stream normale con dissolvenze lunghe: il motore NON esegue il
+## loop (il loop di AudioStreamWAV mandava in crash il thread audio su Android); il direttore
+## rilancia il bed quando finisce.
 const AMBIENCE_UPPER: StringName = &"ambience_upper"
 const AMBIENCE_LOWER: StringName = &"ambience_lower"
 ## Durata del bed ambientale: tutte le frequenze sono multipli di 1/AMBIENCE_SECONDS.
 const AMBIENCE_SECONDS: float = 4.0
+## Ripetizioni del contenuto base in un unico stream e dissolvenza ai suoi estremi.
+const AMBIENCE_REPEATS: int = 5
+const AMBIENCE_FADE_S: float = 1.0
 
 ## Picchi dichiarati per effetto; gli id assenti usano `PEAK_LIMIT`.
 const PEAKS: Dictionary = {
@@ -89,8 +95,8 @@ static func has_effect(id: StringName) -> bool:
 	return ALL_IDS.has(id)
 
 
-## True se `id` è un bed ambientale in loop.
-static func is_loop(id: StringName) -> bool:
+## True se `id` è un bed ambientale continuo (ripetuto dal direttore, non dal motore).
+static func is_bed(id: StringName) -> bool:
 	return id == AMBIENCE_UPPER or id == AMBIENCE_LOWER
 
 
@@ -102,7 +108,12 @@ static func peak_of(id: StringName) -> float:
 ## Genera lo stream dell'effetto `id`; stream vuoto (0 campioni) se l'id è ignoto.
 static func build(id: StringName) -> AudioStreamWAV:
 	var samples: PackedFloat32Array = render(id)
-	return _to_stream(samples, peak_of(id), is_loop(id))
+	if is_bed(id):
+		var tiled: PackedFloat32Array = PackedFloat32Array()
+		for i: int in AMBIENCE_REPEATS:
+			tiled.append_array(samples)
+		return _to_stream(tiled, peak_of(id), AMBIENCE_FADE_S)
+	return _to_stream(samples, peak_of(id))
 
 
 ## Campioni float grezzi (non normalizzati) dell'effetto: utile ai test.
@@ -467,7 +478,7 @@ static func _noise(seed_value: int, index: int) -> float:
 
 ## Normalizza al picco richiesto, applica dissolvenze e converte in PCM 16 bit.
 static func _to_stream(
-	samples: PackedFloat32Array, peak: float, loop: bool = false
+	samples: PackedFloat32Array, peak: float, fade_s: float = -1.0
 ) -> AudioStreamWAV:
 	var stream: AudioStreamWAV = AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
@@ -478,10 +489,9 @@ static func _to_stream(
 	for i: int in count:
 		max_abs = maxf(max_abs, absf(samples[i]))
 	var gain: float = 0.0 if max_abs <= 0.0 else minf(peak, PEAK_LIMIT) / max_abs
-	var looped: bool = loop and count > 0
-	# Un loop non ha dissolvenze: la giunzione è continua per costruzione.
-	var fade_in: int = 0 if looped else int(FADE_IN_S * MIX_RATE)
-	var fade_out: int = 0 if looped else int(FADE_OUT_S * MIX_RATE)
+	# Dissolvenze brevi per gli effetti; lunghe (`fade_s`) per i bed ambientali.
+	var fade_in: int = int((FADE_IN_S if fade_s < 0.0 else fade_s) * MIX_RATE)
+	var fade_out: int = int((FADE_OUT_S if fade_s < 0.0 else fade_s) * MIX_RATE)
 	var data: PackedByteArray = PackedByteArray()
 	data.resize(count * 2)
 	for i: int in count:
@@ -493,8 +503,4 @@ static func _to_stream(
 		var value: int = clampi(roundi(samples[i] * gain * env * 32767.0), -32767, 32767)
 		data.encode_s16(i * 2, value)
 	stream.data = data
-	if looped:
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_begin = 0
-		stream.loop_end = count
 	return stream
