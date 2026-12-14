@@ -7,6 +7,8 @@ deposits,deposits.png,procedural,draft,"Filoni 64x32: 4x2 tessere 16x16 traspare
 debris,debris.png,procedural,draft,"Macerie di crollo 64x16: 4 varianti 16x16 opache"
 support,support.png,procedural,draft,"Puntello di legno 16x24; ancora (8,23)"
 backpack,backpack.png,procedural,draft,"Zaino a terra 16x16 con bagliore ambra a stella; ancora (8,15)"
+props_crosta,props_crosta.png,procedural,draft,"Oggetti di scena della Crosta 128x48: 8 colonne (codici decor 4..11: montante, telaio, lampada, cassa, barile, carrello, stalagmite, rastrelliera) x 2 righe (varianti A/B) di tessere 16x24; ancora (8,23)"
+floor_decals,floor_decals.png,procedural,draft,"Decalcomanie del pavimento 96x16: 6 tessere 16x16 (codici decor 32..37: rotaia H, rotaia V, assi, pozzanghera, cavo, fuliggine)"
 creature,creature.png,procedural,draft,"Creatura da imboscata 32x32, 6x5 fotogrammi; riga 0 agguato (2), 1 Sud (4), 2 Nord (4), 3 Est (4; Ovest = specchio), 4 telegraph (2) + attacco (2) verso Sud; ancora (16,31)"
 shade,shade.png,procedural,draft,"Sagoma ambigua 24x32, 4 livelli di dissolvenza a dither Bayer affiancati (96x32); alpha 0/255; ancora (12,31)"
 hud_icons,hud_icons.png,procedural,draft,"Icone HUD 4x2 16x16: salute, energia, peso, corsa, picconata, estrazione, zaino lasciato (freccia verso Est), suono senza fonte (freccia verso Est)"

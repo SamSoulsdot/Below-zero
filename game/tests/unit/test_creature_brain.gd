@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 extends TestCase
 ## FSM della creatura d'imboscata (GDD §5.11-5.12, P-41; TECHNICAL_DESIGN §12.3).
 ## Simulazione su un corridoio rettilineo (y = 0, x = 0..199), passo 0,05 s.
@@ -12,6 +13,9 @@ var _cpos: Vector2
 var _t: float
 var _log: Array[Dictionary]
 var _last: Dictionary
+var _lamp_low: bool
+var _safe: bool
+var _wall_x: int
 
 
 func before_each() -> void:
@@ -24,10 +28,13 @@ func before_each() -> void:
 	_t = 0.0
 	_log = []
 	_last = {}
+	_lamp_low = false
+	_safe = false
+	_wall_x = -1
 
 
 func _solid(cell: Vector2i) -> bool:
-	return cell.y != 0 or cell.x < 0 or cell.x > 199
+	return cell.y != 0 or cell.x < 0 or cell.x > 199 or cell.x == _wall_x
 
 
 func _px(cell_x: float) -> Vector2:
@@ -47,6 +54,8 @@ func _step(player_pos: Vector2, noise: float, light: float, los: bool) -> Dictio
 				"noise": noise,
 				"light_on_creature": light,
 				"player_has_line_of_sight": los,
+				"lamp_low": _lamp_low,
+				"safe_zone": _safe,
 			}
 		)
 	)
@@ -325,3 +334,224 @@ func _scenario() -> String:
 	for i: int in 200:
 		_step(_px(70.0), 0.0, 0.0, false)
 	return _names()
+
+
+# --- PROWL: presenza a distanza (ciclo 3) ---------------------------------------------------
+
+
+## Passi con il giocatore fermo; si ferma alla prima occorrenza di `until` (se non vuoto).
+func _run_still(player_x: float, seconds: float, until: StringName = &"") -> void:
+	var steps: int = int(seconds / DT)
+	for i: int in steps:
+		_step(_px(player_x), 0.0, 0.0, true)
+		if until != &"" and not _times(until).is_empty():
+			return
+
+
+func _prowling_brain(seed_value: int = 7) -> void:
+	_brain.configure_prowl(seed_value)
+
+
+func test_prowl_is_off_without_configuration() -> void:
+	_run_still(36.0, 300.0)
+	assert_eq(_times(&"prowl_started").size(), 0)
+	assert_eq(_brain.get_state(), CreatureBrain.State.DORMANT)
+
+
+func test_prowl_starts_after_the_deterministic_interval_and_approaches_slowly() -> void:
+	_prowling_brain()
+	_run_still(36.0, 200.0, &"prowl_started")
+	var started: Array[float] = _times(&"prowl_started")
+	assert_eq(started.size(), 1)
+	assert_true(started[0] >= _def.prowl_interval_min - 0.1, "non prima di 40 s: %.1f" % started[0])
+	assert_true(started[0] <= _def.prowl_interval_max + 0.2, "non dopo 110 s: %.1f" % started[0])
+	assert_eq(_brain.get_state(), CreatureBrain.State.PROWL)
+	var x_before: float = _cell_x()
+	_run_still(36.0, 2.0)
+	assert_true(_cell_x() > x_before, "si avvicina")
+	assert_true(_cell_x() - x_before <= _def.prowl_speed * 2.0 + 0.5, "passo lento")
+
+
+func test_prowl_stops_at_the_standoff_distance_outside_the_lamp_and_never_hits() -> void:
+	_prowling_brain()
+	_run_still(36.0, 400.0)
+	assert_true(_times(&"prowl_started").size() >= 2, "più ronde in 400 s")
+	var closest: float = 99.0
+	_before_again()
+	_prowling_brain()
+	var prev_state: int = int(CreatureBrain.State.DORMANT)
+	for i: int in 8000:
+		var out: Dictionary = _step(_px(36.0), 0.0, 0.0, true)
+		var state: int = int(out["state"])
+		if state == int(CreatureBrain.State.PROWL):
+			closest = minf(closest, 36.0 - _cell_x())
+		# Da PROWL non si passa mai direttamente a TELEGRAPH/ATTACK.
+		if prev_state == int(CreatureBrain.State.PROWL):
+			assert_true(state != int(CreatureBrain.State.TELEGRAPH), "PROWL -> TELEGRAPH")
+			assert_true(state != int(CreatureBrain.State.ATTACK), "PROWL -> ATTACK")
+		prev_state = state
+	assert_true(closest >= _def.prowl_standoff_min_cells - 1.0, "si ferma a %.1f celle" % closest)
+	assert_true(closest <= _def.prowl_standoff_max_cells, "arriva fino a %.1f celle" % closest)
+	assert_true(closest > 10.0, "resta fuori dal raggio della lampada (10 celle)")
+	assert_eq(_times(&"alerted").size(), 0, "il giocatore fermo e silenzioso non desta allarme")
+	assert_eq(_times(&"telegraph_started").size(), 0)
+	assert_eq(_times(&"attack_hit").size(), 0, "mai colpito da fermo")
+
+
+func _before_again() -> void:
+	before_each()
+
+
+func test_prowl_emits_irregular_directional_cues_then_retreats_and_calms_down() -> void:
+	_prowling_brain()
+	_run_still(36.0, 200.0, &"prowl_ended")
+	assert_eq(_times(&"prowl_ended").size(), 1)
+	var scrapes: Array[float] = _times(CreatureBrain.EVENT_CUE_SCRAPE)
+	var breaths: Array[float] = _times(CreatureBrain.EVENT_CUE_BREATH)
+	var cues: Array[float] = scrapes + breaths
+	cues.sort()
+	assert_true(cues.size() >= 3, "segnali durante la ronda: %d" % cues.size())
+	assert_true(scrapes.size() + breaths.size() == cues.size())
+	var started: float = _times(&"prowl_started")[0]
+	assert_true(cues[0] - started >= _def.prowl_cue_first_min - 0.1, "primo segnale non subito")
+	var gaps: Array[float] = []
+	for i: int in range(1, cues.size()):
+		gaps.append(cues[i] - cues[i - 1])
+		assert_true(
+			gaps[i - 1] >= _def.prowl_cue_interval_min - 0.1, "intervallo %.2f" % gaps[i - 1]
+		)
+		assert_true(
+			gaps[i - 1] <= _def.prowl_cue_interval_max + 0.2, "intervallo %.2f" % gaps[i - 1]
+		)
+	assert_true(gaps.size() < 2 or absf(gaps[0] - gaps[1]) > 0.001, "intervalli irregolari")
+	# Si ritira (RETREAT), torna alla tana e si calma senza nuovo allarme.
+	_run_still(36.0, 60.0, &"returned_to_lair")
+	assert_eq(_times(&"retreat_started").size(), 1)
+	assert_eq(_times(&"returned_to_lair").size(), 1)
+	assert_vec2_almost_eq(_cpos, _px(10.0), 2.0, "tornata alla tana")
+	_run_still(36.0, 3.0)
+	assert_eq(_brain.get_state(), CreatureBrain.State.SEARCH, "si calma senza nuovo allarme")
+	assert_eq(_times(&"alerted").size(), 0)
+
+
+func test_prowl_dwell_lasts_six_to_twelve_seconds_at_the_standoff() -> void:
+	_prowling_brain()
+	_run_still(36.0, 300.0, &"prowl_ended")
+	var started: float = _times(&"prowl_started")[0]
+	var ended: float = _times(&"prowl_ended")[0]
+	# 26 celle -> standoff 14-18: 8-12 celle a 2,5 celle/s = 3-5 s di avvicinamento, poi 6-12 s.
+	assert_true(ended - started >= _def.prowl_dwell_min + 2.5, "ronda %.1f s" % (ended - started))
+	assert_true(ended - started <= _def.prowl_dwell_max + 6.0, "ronda %.1f s" % (ended - started))
+
+
+func test_a_lit_prowler_retreats_without_attacking() -> void:
+	_prowling_brain()
+	_run_still(36.0, 200.0, &"prowl_started")
+	_run_still(36.0, 5.0)
+	var lit_steps: int = 0
+	while _brain.get_state() == CreatureBrain.State.PROWL and lit_steps < 40:
+		_step(_px(36.0), 0.0, 1.0, true)
+		lit_steps += 1
+	assert_eq(_brain.get_state(), CreatureBrain.State.RETREAT)
+	assert_true(float(lit_steps) * DT <= _def.light_retreat_time + 2.0 * DT, "entro 0,4 s")
+	assert_eq(_times(&"prowl_ended").size(), 1)
+	_run_still(36.0, 40.0)
+	assert_eq(_times(&"alerted").size(), 0)
+	assert_eq(_times(&"attack_hit").size(), 0)
+
+
+func test_prowl_escalates_through_alert_when_the_player_comes_close() -> void:
+	_prowling_brain()
+	_run_still(36.0, 200.0, &"prowl_started")
+	_run_still(36.0, 10.0)
+	# Il giocatore corre verso la creatura: meno di 8 celle.
+	var near: float = _cell_x() + 7.0
+	_step(_px(near), 0.0, 0.0, true)
+	assert_eq(_brain.get_state(), CreatureBrain.State.ALERT, "allarme prima di ogni inseguimento")
+	assert_eq(_times(&"prowl_ended").size(), 1)
+	for i: int in 200:
+		_step(_px(near), 0.0, 0.0, true)
+	var starts: Array[float] = _times(&"telegraph_started")
+	var hits: Array[float] = _times(&"attack_hit")
+	assert_true(
+		starts.size() >= 1 and hits.size() >= 1, "come oggi: il giocatore fermo viene raggiunto"
+	)
+	assert_true(hits[0] - starts[0] >= 0.5, "telegraph >= 0,5 s anche dopo una ronda")
+	assert_true(starts[0] - _times(&"alerted")[0] >= _def.alert_duration, "preavviso di allarme")
+
+
+func test_prowl_escalates_on_loud_noise_or_low_lamp_but_not_on_footsteps() -> void:
+	_prowling_brain()
+	_run_still(36.0, 200.0, &"prowl_started")
+	_run_still(36.0, 5.0)
+	assert_eq(_brain.get_state(), CreatureBrain.State.PROWL, "ancora in ronda")
+	var gap: float = 36.0 - _cell_x()
+	assert_true(gap > 13.0)
+	# Passi (0,3) e corsa lontana (oltre 12 celle): nessuna escalation.
+	for i: int in 20:
+		_step(_px(36.0), 0.3, 0.0, true)
+		_step(_px(36.0), 1.0, 0.0, true)
+	assert_eq(_times(&"alerted").size(), 0, "rumore oltre 12 celle: nessun allarme")
+	# Lampada al minimo con la creatura in vista entro 14 celle.
+	_lamp_low = true
+	_step(_px(_cell_x() + 13.0), 0.0, 0.0, true)
+	assert_eq(_brain.get_state(), CreatureBrain.State.ALERT)
+	# Rumore forte entro 12 celle (nuova creatura).
+	before_each()
+	_prowling_brain()
+	_run_still(36.0, 200.0, &"prowl_started")
+	_run_still(36.0, 5.0)
+	_step(_px(_cell_x() + 11.0), 1.0, 0.0, true)
+	assert_eq(_brain.get_state(), CreatureBrain.State.ALERT)
+
+
+func test_prowl_without_a_path_to_the_player_aborts_and_never_enters_rock() -> void:
+	_prowling_brain()
+	_wall_x = 20
+	for i: int in int(200.0 / DT):
+		_step(_px(36.0), 0.0, 0.0, true)
+		var cell: Vector2i = Vector2i(floori(_cpos.x / 16.0), floori(_cpos.y / 16.0))
+		assert_false(_solid(cell), "mai in roccia")
+		if not _times(&"retreat_started").is_empty():
+			break
+	assert_eq(_times(&"retreat_started").size(), 1, "senza via la ronda si interrompe")
+	assert_true(
+		(
+			_times(&"retreat_started")[0] - _times(&"prowl_started")[0]
+			<= _def.prowl_no_path_abort + 0.5
+		)
+	)
+	assert_true(_cell_x() <= 11.0, "non si è mossa")
+
+
+func test_safe_zone_blocks_prowls_and_calms_an_engaged_creature() -> void:
+	_prowling_brain()
+	_safe = true
+	_run_still(36.0, 300.0)
+	assert_eq(_times(&"prowl_started").size(), 0, "nessuna ronda attorno alla base")
+	before_each()
+	for i: int in 12:
+		_step(_px(14.0), 1.0, 0.0, true)
+	assert_true(
+		_brain.get_state() != CreatureBrain.State.DORMANT, "sveglia fuori dalla zona sicura"
+	)
+	_safe = true
+	for i: int in 400:
+		_step(_px(14.0), 1.0, 0.0, true)
+	assert_eq(_times(&"attack_hit").size(), 0)
+	assert_eq(_brain.get_state(), CreatureBrain.State.DORMANT, "in zona sicura torna a dormire")
+
+
+func test_prowl_schedule_is_deterministic_and_depends_on_the_seed() -> void:
+	_prowling_brain(11)
+	_run_still(36.0, 400.0)
+	var first: String = _names()
+	before_each()
+	_prowling_brain(11)
+	_run_still(36.0, 400.0)
+	assert_eq(_names(), first, "stessa sequenza")
+	assert_true(first.length() > 40)
+	before_each()
+	_prowling_brain(12)
+	_run_still(36.0, 400.0)
+	assert_ne(_names(), first, "seed diverso, tempi diversi")

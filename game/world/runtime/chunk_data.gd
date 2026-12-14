@@ -6,6 +6,28 @@ extends RefCounted
 const DECOR_NONE: int = 0
 const DECOR_CRYSTAL_FIRST: int = 1
 const DECOR_CRYSTAL_LAST: int = 3
+## Oggetti di scena (gen_version >= 4): sprite addossati alla parete a nord di una cella
+## aperta, come i cristalli. Solo visivi (nessuna collisione). Identità della Crosta (ART §8.1).
+const DECOR_TIMBER_POST: int = 4
+const DECOR_TIMBER_FRAME: int = 5
+## Lampada da cantiere: sprite + luce ambra.
+const DECOR_LAMP: int = 6
+const DECOR_CRATE: int = 7
+const DECOR_BARREL: int = 8
+const DECOR_CART: int = 9
+const DECOR_STALAGMITE: int = 10
+const DECOR_TOOL_RACK: int = 11
+const DECOR_PROP_FIRST: int = 4
+const DECOR_PROP_LAST: int = 11
+## Decalcomanie sul pavimento (gen_version >= 4): tessere 16×16 sovrapposte al pavimento.
+const DECOR_RAIL_H: int = 32
+const DECOR_RAIL_V: int = 33
+const DECOR_PLANKS: int = 34
+const DECOR_PUDDLE: int = 35
+const DECOR_CABLE_H: int = 36
+const DECOR_SOOT: int = 37
+const DECOR_FLOOR_FIRST: int = 32
+const DECOR_FLOOR_LAST: int = 37
 
 ## Giacimenti (valore di `deposit`, solo su celle solide): 0 nessuno, 1..MAX_HITS colpi
 ## di estrazione rimasti, `DEPOSIT_EXHAUSTED` = roccia sterile (giacimento esaurito).

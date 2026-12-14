@@ -55,7 +55,9 @@ func test_creature_state_is_written_and_restored_with_the_world() -> void:
 	assert_true(_world.save_now(), "salvataggio scritto")
 	var loaded: Dictionary = WorldSave.load_world(SAVE_PATH)
 	assert_true(loaded["ok"])
-	assert_eq(int(loaded["creature"]["brain"]["state"]), CreatureBrain.State.ALERT)
+	var entries: Array = loaded["creature"]["actors"]
+	var stored: Dictionary = (entries[0] as Dictionary)["state"]
+	assert_eq(int(stored["brain"]["state"]), CreatureBrain.State.ALERT)
 	var other: WorldRoot = _reload()
 	assert_eq(other.creature.state, CreatureBrain.State.ALERT, "stato ripristinato al caricamento")
 	assert_vec2_almost_eq(other.creature.position, _world.creature.position, 0.01)

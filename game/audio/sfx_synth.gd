@@ -29,6 +29,36 @@ const CREATURE_TELEGRAPH: StringName = &"creature_telegraph"
 const HIT_TAKEN: StringName = &"hit_taken"
 const SOURCELESS: StringName = &"sourceless"
 const DEATH: StringName = &"death"
+## Transizioni tra livelli e cue della minaccia (Ciclo 3).
+const LADDER: StringName = &"ladder"
+const LAND: StringName = &"land"
+const WHOOSH: StringName = &"whoosh"
+const SHAFT_SCRAPE: StringName = &"shaft_scrape"
+const CREATURE_SCRAPE: StringName = &"creature_scrape"
+const CREATURE_BREATH: StringName = &"creature_breath"
+## Bed ambientali in loop (durata AMBIENCE_SECONDS, senza dissolvenze: giunzione continua).
+const AMBIENCE_UPPER: StringName = &"ambience_upper"
+const AMBIENCE_LOWER: StringName = &"ambience_lower"
+## Durata del bed ambientale: tutte le frequenze sono multipli di 1/AMBIENCE_SECONDS.
+const AMBIENCE_SECONDS: float = 4.0
+
+## Picchi dichiarati per effetto; gli id assenti usano `PEAK_LIMIT`.
+const PEAKS: Dictionary = {
+	AMBIENCE_UPPER: 0.12,
+	AMBIENCE_LOWER: 0.12,
+	CREATURE_BREATH: 0.4,
+	SHAFT_SCRAPE: 0.45,
+	WHOOSH: 0.5,
+	CREATURE_SCRAPE: 0.55,
+	LADDER: 0.55,
+	LAND: 0.55,
+	SOURCELESS: 0.45,
+	STEP: 0.4,
+	LOW_ENERGY: 0.5,
+	PICKUP: 0.5,
+	COLLAPSE_WARNING: 0.6,
+	CREATURE_TELEGRAPH: 0.7,
+}
 
 const ALL_IDS: Array[StringName] = [
 	PICK,
@@ -43,6 +73,14 @@ const ALL_IDS: Array[StringName] = [
 	HIT_TAKEN,
 	SOURCELESS,
 	DEATH,
+	LADDER,
+	LAND,
+	WHOOSH,
+	SHAFT_SCRAPE,
+	CREATURE_SCRAPE,
+	CREATURE_BREATH,
+	AMBIENCE_UPPER,
+	AMBIENCE_LOWER,
 ]
 
 
@@ -51,26 +89,20 @@ static func has_effect(id: StringName) -> bool:
 	return ALL_IDS.has(id)
 
 
+## True se `id` è un bed ambientale in loop.
+static func is_loop(id: StringName) -> bool:
+	return id == AMBIENCE_UPPER or id == AMBIENCE_LOWER
+
+
 ## Picco lineare (0–1) a cui l'effetto è normalizzato. Gli effetti d'ambiente sono più bassi.
 static func peak_of(id: StringName) -> float:
-	match id:
-		SOURCELESS:
-			return 0.45
-		STEP:
-			return 0.4
-		LOW_ENERGY, PICKUP:
-			return 0.5
-		COLLAPSE_WARNING:
-			return 0.6
-		CREATURE_TELEGRAPH:
-			return 0.7
-	return PEAK_LIMIT
+	return PEAKS.get(id, PEAK_LIMIT) as float
 
 
 ## Genera lo stream dell'effetto `id`; stream vuoto (0 campioni) se l'id è ignoto.
 static func build(id: StringName) -> AudioStreamWAV:
 	var samples: PackedFloat32Array = render(id)
-	return _to_stream(samples, peak_of(id))
+	return _to_stream(samples, peak_of(id), is_loop(id))
 
 
 ## Campioni float grezzi (non normalizzati) dell'effetto: utile ai test.
@@ -101,6 +133,22 @@ static func render(id: StringName) -> PackedFloat32Array:
 			out = _sourceless()
 		DEATH:
 			out = _death()
+		LADDER:
+			out = _ladder()
+		LAND:
+			out = _land()
+		WHOOSH:
+			out = _whoosh()
+		SHAFT_SCRAPE:
+			out = _shaft_scrape()
+		CREATURE_SCRAPE:
+			out = _creature_scrape()
+		CREATURE_BREATH:
+			out = _creature_breath()
+		AMBIENCE_UPPER:
+			out = _ambience(0.06, 55.0, 82.5, 0.5, 301)
+		AMBIENCE_LOWER:
+			out = _ambience(0.025, 43.0, 64.5, 0.25, 307)
 	return out
 
 
@@ -269,6 +317,140 @@ static func _death() -> PackedFloat32Array:
 	return out
 
 
+## Pioli: quattro colpi metallici sordi (240-300 Hz smorzati + rumore scuro), ~0,5 s.
+static func _ladder() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _buffer(0.5)
+	var lp: float = 0.0
+	var starts: Array[float] = [0.0, 0.12, 0.25, 0.37]
+	for i: int in out.size():
+		var t: float = float(i) / MIX_RATE
+		lp += (_noise(401, i) - lp) * 0.3
+		var v: float = 0.0
+		for k: int in starts.size():
+			var tk: float = t - starts[k]
+			if tk < 0.0:
+				continue
+			var f: float = 240.0 + 22.0 * k
+			v += (
+				(sin(TAU * f * tk) * 0.8 + sin(TAU * f * 1.51 * tk) * 0.25 + lp * 0.6)
+				* exp(-tk * 38.0)
+			)
+		out[i] = v
+	return out
+
+
+## Atterraggio: tonfo sordo a 75 -> 50 Hz + sbuffo di polvere (rumore scuro con coda).
+static func _land() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _buffer(0.35)
+	var lp: float = 0.0
+	var phase: float = 0.0
+	for i: int in out.size():
+		var t: float = float(i) / MIX_RATE
+		phase += TAU * (75.0 - 70.0 * t) / MIX_RATE
+		lp += (_noise(409, i) - lp) * 0.12
+		var puff: float = lp * 1.4 * exp(-t * 9.0) * minf(t / 0.03, 1.0)
+		out[i] = sin(phase) * exp(-t * 16.0) + puff * 0.6
+	return out
+
+
+## Aria nel pozzo: rumore a due poli con taglio che sale e scende, 0,6 s.
+static func _whoosh() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _buffer(0.6)
+	var lp1: float = 0.0
+	var lp2: float = 0.0
+	var n: float = float(out.size())
+	for i: int in out.size():
+		var swell: float = pow(sin(PI * float(i) / n), 2.0)
+		var cutoff: float = 0.03 + 0.2 * swell
+		lp1 += (_noise(419, i) - lp1) * cutoff
+		lp2 += (lp1 - lp2) * cutoff
+		out[i] = lp2 * swell
+	return out
+
+
+## Graffio lontano nel pozzo: tre raschi irregolari di rumore a banda scura, 0,9 s.
+static func _shaft_scrape() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _buffer(0.9)
+	var lp_a: float = 0.0
+	var lp_b: float = 0.0
+	var lp_c: float = 0.0
+	var starts: Array[float] = [0.05, 0.34, 0.6]
+	var lengths: Array[float] = [0.2, 0.16, 0.26]
+	for i: int in out.size():
+		var t: float = float(i) / MIX_RATE
+		var x: float = _noise(431, i)
+		lp_a += (x - lp_a) * 0.35
+		lp_b += (lp_a - lp_b) * 0.35
+		lp_c += (lp_b - lp_c) * 0.05
+		var band: float = lp_b - lp_c
+		var env: float = 0.0
+		for k: int in starts.size():
+			var tk: float = (t - starts[k]) / lengths[k]
+			if tk >= 0.0 and tk <= 1.0:
+				env = maxf(env, sin(PI * tk) * (0.6 + 0.4 * sin(TAU * (23.0 + 9.0 * k) * t)))
+		out[i] = band * env
+	return out
+
+
+## Raschio basso e irregolare della creatura: rumore scuro modulato da impulsi irregolari
+## (7-15 Hz, deriva lenta) più un sostegno a 62 Hz; 0,7 s.
+static func _creature_scrape() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _buffer(0.7)
+	var lp: float = 0.0
+	var lp2: float = 0.0
+	var phase: float = 0.0
+	var n: float = float(out.size())
+	for i: int in out.size():
+		var t: float = float(i) / MIX_RATE
+		lp += (_noise(443, i) - lp) * 0.12
+		lp2 += (lp - lp2) * 0.2
+		phase += TAU * (7.0 + 8.0 * t / 0.7 + 2.0 * sin(TAU * 3.1 * t)) / MIX_RATE
+		var pulse: float = pow(maxf(sin(phase), 0.0), 1.5)
+		var swell: float = sin(PI * float(i) / n)
+		out[i] = (lp2 * 3.0 * pulse + sin(TAU * 62.0 * t) * 0.25) * swell
+	return out
+
+
+## Respiro roco molto basso (non aggressivo): soffio scuro con inspiro ed espiro, 1,0 s.
+static func _creature_breath() -> PackedFloat32Array:
+	var out: PackedFloat32Array = _buffer(1.0)
+	var lp: float = 0.0
+	var lp2: float = 0.0
+	for i: int in out.size():
+		var t: float = float(i) / MIX_RATE
+		lp += (_noise(457, i) - lp) * 0.07
+		lp2 += (lp - lp2) * 0.15
+		var inhale: float = pow(sin(PI * clampf(t / 0.4, 0.0, 1.0)), 2.0) * 0.6
+		var exhale: float = pow(sin(PI * clampf((t - 0.4) / 0.6, 0.0, 1.0)), 2.0)
+		var rasp: float = 0.8 + 0.2 * sin(TAU * 31.0 * t)
+		out[i] = (lp2 * 4.0 * rasp + sin(TAU * 52.0 * t) * 0.15) * (inhale + exhale)
+	return out
+
+
+## Bed ambientale in loop (AMBIENCE_SECONDS): drone di due sinusoidi + rumore scuro,
+## con modulazione lentissima. Giunzione continua: le frequenze sono multipli esatti di
+## 1/durata (periodo intero) e il rumore è unito con dissolvenza incrociata a potenza costante.
+static func _ambience(
+	cutoff: float, f1: float, f2: float, lfo_hz: float, seed_value: int
+) -> PackedFloat32Array:
+	var out: PackedFloat32Array = _buffer(AMBIENCE_SECONDS)
+	var n: int = out.size()
+	var noise: PackedFloat32Array = PackedFloat32Array()
+	noise.resize(n * 2)
+	var lp: float = 0.0
+	for i: int in n * 2:
+		lp += (_noise(seed_value, i) - lp) * cutoff
+		noise[i] = lp
+	for i: int in n:
+		var t: float = float(i) / MIX_RATE
+		var a: float = float(i) / n * PI * 0.5
+		var joined: float = noise[i] * sin(a) + noise[i + n] * cos(a)
+		var lfo: float = 0.75 + 0.25 * sin(TAU * lfo_hz * t)
+		var drone: float = sin(TAU * f1 * t) * 0.6 + sin(TAU * f2 * t + 1.1) * 0.3
+		out[i] = (drone + joined * 3.0) * lfo
+	return out
+
+
 # --- Strumenti -----------------------------------------------------------------
 
 
@@ -284,7 +466,9 @@ static func _noise(seed_value: int, index: int) -> float:
 
 
 ## Normalizza al picco richiesto, applica dissolvenze e converte in PCM 16 bit.
-static func _to_stream(samples: PackedFloat32Array, peak: float) -> AudioStreamWAV:
+static func _to_stream(
+	samples: PackedFloat32Array, peak: float, loop: bool = false
+) -> AudioStreamWAV:
 	var stream: AudioStreamWAV = AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.stereo = false
@@ -294,8 +478,10 @@ static func _to_stream(samples: PackedFloat32Array, peak: float) -> AudioStreamW
 	for i: int in count:
 		max_abs = maxf(max_abs, absf(samples[i]))
 	var gain: float = 0.0 if max_abs <= 0.0 else minf(peak, PEAK_LIMIT) / max_abs
-	var fade_in: int = int(FADE_IN_S * MIX_RATE)
-	var fade_out: int = int(FADE_OUT_S * MIX_RATE)
+	var looped: bool = loop and count > 0
+	# Un loop non ha dissolvenze: la giunzione è continua per costruzione.
+	var fade_in: int = 0 if looped else int(FADE_IN_S * MIX_RATE)
+	var fade_out: int = 0 if looped else int(FADE_OUT_S * MIX_RATE)
 	var data: PackedByteArray = PackedByteArray()
 	data.resize(count * 2)
 	for i: int in count:
@@ -307,4 +493,8 @@ static func _to_stream(samples: PackedFloat32Array, peak: float) -> AudioStreamW
 		var value: int = clampi(roundi(samples[i] * gain * env * 32767.0), -32767, 32767)
 		data.encode_s16(i * 2, value)
 	stream.data = data
+	if looped:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = count
 	return stream

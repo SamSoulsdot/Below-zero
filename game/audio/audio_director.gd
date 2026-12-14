@@ -21,7 +21,26 @@ const AGGRESSIVE: Array[StringName] = [
 	SfxSynth.HIT_TAKEN,
 	SfxSynth.CREATURE_TELEGRAPH,
 	SfxSynth.DEATH,
+	SfxSynth.WHOOSH,
+	SfxSynth.CREATURE_SCRAPE,
+	SfxSynth.CREATURE_BREATH,
 ]
+## Cue della minaccia ammessi da `play_cue` (sempre posizionali).
+const CUES: Array[StringName] = [
+	SfxSynth.SHAFT_SCRAPE,
+	SfxSynth.CREATURE_SCRAPE,
+	SfxSynth.CREATURE_BREATH,
+]
+## Posizionale 2D dei cue: oltre `CUE_MAX_DISTANCE` px dall'ascoltatore non si sente.
+## L'ascoltatore è la `Camera2D` corrente (nessun `AudioListener2D` nel progetto).
+const CUE_MAX_DISTANCE: float = 520.0
+const CUE_ATTENUATION: float = 1.6
+## Valori predefiniti di `AudioStreamPlayer2D`, ripristinati per gli effetti non-cue.
+const DEFAULT_MAX_DISTANCE: float = 2000.0
+const DEFAULT_ATTENUATION: float = 1.0
+## Cross-fade del bed ambientale (secondi) e volume di un bed spento.
+const AMBIENCE_FADE_S: float = 0.8
+const AMBIENCE_OFF_DB: float = -60.0
 ## Effetti prioritari: a pool pieno rubano il player che suona da più tempo.
 const PRIORITY: Array[StringName] = [
 	SfxSynth.CREATURE_TELEGRAPH,
@@ -40,6 +59,12 @@ const RULES: Dictionary = {
 	SfxSynth.PICK: Vector2i(2, 200),
 	SfxSynth.LOW_ENERGY: Vector2i(1, 1500),
 	SfxSynth.COLLAPSE_WARNING: Vector2i(1, 1200),
+	SfxSynth.SHAFT_SCRAPE: Vector2i(1, 800),
+	SfxSynth.CREATURE_SCRAPE: Vector2i(1, 800),
+	SfxSynth.CREATURE_BREATH: Vector2i(1, 800),
+	SfxSynth.LADDER: Vector2i(1, 300),
+	SfxSynth.LAND: Vector2i(1, 300),
+	SfxSynth.WHOOSH: Vector2i(1, 300),
 }
 
 ## Se true, gli effetti aggressivi sono attenuati.
@@ -53,6 +78,10 @@ var _pool_2d: Array[AudioStreamPlayer2D] = []
 var _order: PackedInt64Array = PackedInt64Array()
 var _order_2d: PackedInt64Array = PackedInt64Array()
 var _counter: int = 0
+## Livello del bed ambientale attivo (-1 = nessuno) e relativi player dedicati.
+var _ambience_level: int = -1
+var _ambience_players: Array[AudioStreamPlayer] = []
+var _ambience_tween: Tween = null
 
 
 func _init() -> void:
@@ -71,7 +100,17 @@ func _ready() -> void:
 		var player_2d: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
 		add_child(player_2d)
 		_pool_2d.append(player_2d)
+	for bed: StringName in [SfxSynth.AMBIENCE_UPPER, SfxSynth.AMBIENCE_LOWER]:
+		var ambience_player: AudioStreamPlayer = AudioStreamPlayer.new()
+		ambience_player.bus = BUS_AMBIENCE
+		ambience_player.volume_db = AMBIENCE_OFF_DB
+		add_child(ambience_player)
+		_ambience_players.append(ambience_player)
 	warm_up()
+	if _ambience_level != -1:
+		var wanted: int = _ambience_level
+		_ambience_level = -1
+		set_ambience(wanted)
 
 
 ## Genera e mette in cache tutti gli stream (idempotente).
@@ -163,7 +202,7 @@ func allow_at(id: StringName, now_ms: int) -> bool:
 ## Ritorna false se ignoto, limitato o senza player liberi (silenzio, mai errore).
 func play(id: StringName, position: Variant = null) -> bool:
 	var stream: AudioStreamWAV = get_stream(id)
-	if stream == null or not is_inside_tree():
+	if stream == null or not is_inside_tree() or SfxSynth.is_loop(id):
 		return false
 	if not allow_at(id, Time.get_ticks_msec()):
 		return false
@@ -180,6 +219,10 @@ func play(id: StringName, position: Variant = null) -> bool:
 		player_2d.stream = stream
 		player_2d.bus = bus_name
 		player_2d.volume_db = db
+		var is_cue: bool = CUES.has(id)
+		player_2d.max_distance = CUE_MAX_DISTANCE if is_cue else DEFAULT_MAX_DISTANCE
+		player_2d.attenuation = CUE_ATTENUATION if is_cue else DEFAULT_ATTENUATION
+		player_2d.panning_strength = 1.0
 		player_2d.global_position = position as Vector2
 		player_2d.play()
 		return true
@@ -193,6 +236,61 @@ func play(id: StringName, position: Variant = null) -> bool:
 	player.volume_db = db
 	player.play()
 	return true
+
+
+## Cue della minaccia (`shaft_scrape`, `creature_scrape`, `creature_breath`) alla
+## posizione di mondo `position` (px): posizionale con attenuazione e pan, max 1 ogni 0,8 s
+## per cue. False per ID non ammessi, limitati o senza player (silenzio, mai errore).
+func play_cue(cue: StringName, position: Vector2) -> bool:
+	if not CUES.has(cue):
+		return false
+	return play(cue, position)
+
+
+## Imposta il bed ambientale del livello (0 = superiore, >= 1 = inferiore) con cross-fade
+## di `AMBIENCE_FADE_S`. Idempotente. Il bed resta con `reduced_effects`; il volume
+## utente passa dal bus `Ambience` (`apply_volumes`). Prima di `_ready` memorizza solo il livello.
+func set_ambience(level: int) -> void:
+	var wanted: int = 0 if level <= 0 else 1
+	if wanted == _ambience_level:
+		return
+	_ambience_level = wanted
+	if _ambience_players.size() != 2 or not is_inside_tree():
+		return
+	if _ambience_tween != null and _ambience_tween.is_valid():
+		_ambience_tween.kill()
+	_ambience_tween = create_tween().set_parallel(true)
+	for i: int in 2:
+		var player: AudioStreamPlayer = _ambience_players[i]
+		if i == wanted:
+			if not player.playing:
+				player.stream = get_stream(
+					SfxSynth.AMBIENCE_LOWER if i == 1 else SfxSynth.AMBIENCE_UPPER
+				)
+				player.volume_db = AMBIENCE_OFF_DB
+				player.play()
+			_ambience_tween.tween_property(player, "volume_db", 0.0, AMBIENCE_FADE_S)
+		elif player.playing:
+			_ambience_tween.tween_property(player, "volume_db", AMBIENCE_OFF_DB, AMBIENCE_FADE_S)
+	_ambience_tween.finished.connect(_stop_silent_beds)
+
+
+## Livello del bed ambientale richiesto (-1 = nessuno).
+func ambience_level() -> int:
+	return _ambience_level
+
+
+## True se il bed del livello `level` (0/1) sta suonando.
+func is_ambience_playing(level: int) -> bool:
+	if level < 0 or level >= _ambience_players.size():
+		return false
+	return _ambience_players[level].playing
+
+
+func _stop_silent_beds() -> void:
+	for i: int in _ambience_players.size():
+		if i != _ambience_level and _ambience_players[i].playing:
+			_ambience_players[i].stop()
 
 
 ## Slot 2D: primo libero; altrimenti, se prioritario, il più vecchio; altrimenti -1.

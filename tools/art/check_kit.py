@@ -21,7 +21,8 @@ SPRITES = {"cave_tiles.png": (256, 192), "player.png": (144, 192),
            "dig_cracks.png": (48, 16), "crystal.png": (48, 24),
            "deposits.png": (64, 32), "debris.png": (64, 16), "support.png": (16, 24),
            "backpack.png": (16, 16), "creature.png": (192, 160), "shade.png": (96, 32),
-           "hud_icons.png": (64, 32)}
+           "hud_icons.png": (64, 32),
+           "props_crosta.png": (128, 48), "floor_decals.png": (96, 16)}
 LIGHTS = {"light_lamp.png": (320, 320), "light_glow.png": (96, 96)}
 
 fails = []
@@ -181,6 +182,44 @@ def main() -> int:
         amb = [(x, y) for y in range(16) for x in range(16) if px(b, x, y)[:3] in set(palette.AMBER) and px(b, x, y)[3]]
         check(len(amb) >= 9, "backpack: bagliore ambra troppo piccolo (%d px)" % len(amb))
         check(all(y <= 4 for _x, y in amb), "backpack: ambra fuori dal bagliore")
+    if "props_crosta.png" in imgs:
+        p = imgs["props_crosta.png"]
+        tiles_ = set()
+        for row in range(2):
+            for col in range(8):
+                n, _t = region_alpha(p, col * 16, row * 24, 16, 24)
+                check(60 < n < 16 * 24 * 0.99, "props_crosta r%d c%d: copertura inattesa (%d px)" % (row, col, n))
+                base, _t2 = region_alpha(p, col * 16, row * 24 + 20, 16, 4)
+                check(base >= 12, "props_crosta r%d c%d: nessun appoggio nelle ultime righe" % (row, col))
+                tiles_.add(b"".join(bytes(p[2][((row * 24 + y) * 128 + col * 16) * 4:((row * 24 + y) * 128 + col * 16 + 16) * 4]) for y in range(24)))
+        check(len(tiles_) == 16, "props_crosta: tessere (varianti) non tutte distinte (%d/16)" % len(tiles_))
+        amb = {palette.AMBER[4], palette.AMBER[5]}
+        for row in range(2):
+            n_amb = sum(1 for y in range(24) for x in range(16)
+                        if px(p, 2 * 16 + x, row * 24 + y)[:3] in amb and px(p, 2 * 16 + x, row * 24 + y)[3])
+            check(n_amb >= 6, "props_crosta: lampada riga %d senza lampadina ambra accesa" % row)
+        # la sola lampada ha ambra brillante (luce); gli altri oggetti non la usano (P-39)
+        for col in range(8):
+            if col == 2:
+                continue
+            for row in range(2):
+                bad = [1 for y in range(24) for x in range(16)
+                       if px(p, col * 16 + x, row * 24 + y)[:3] in amb and px(p, col * 16 + x, row * 24 + y)[3]]
+                check(not bad, "props_crosta c%d r%d: ambra brillante fuori dalla lampada" % (col, row))
+    if "floor_decals.png" in imgs:
+        d = imgs["floor_decals.png"]
+        for i in range(6):
+            n, tot = region_alpha(d, i * 16, 0, 16, 16)
+            check(25 < n <= tot, "floor_decals[%d]: copertura inattesa (%d px)" % (i, n))
+        # rotaie e cavo ripetibili: colonne/righe opposte con la stessa maschera alfa
+        for i in (0, 4):
+            check(all((px(d, i * 16, y)[3] != 0) == (px(d, i * 16 + 15, y)[3] != 0) for y in range(16)),
+                  "floor_decals[%d]: bordi sinistro/destro non combaciano" % i)
+        check(all((px(d, 16 + x, 0)[3] != 0) == (px(d, 16 + x, 15)[3] != 0) for x in range(16)),
+              "floor_decals[1]: bordi alto/basso non combaciano")
+        # la pozzanghera (3) non tocca i bordi: resta una macchia isolata
+        check(all(px(d, 3 * 16 + x, 0)[3] == 0 and px(d, 3 * 16 + x, 15)[3] == 0 for x in range(16)),
+              "floor_decals[3]: la pozzanghera tocca il bordo")
     if "creature.png" in imgs:
         c = imgs["creature.png"]
         used = [(0, 0), (0, 1)] + [(r, k) for r in (1, 2, 3, 4) for k in range(4)]

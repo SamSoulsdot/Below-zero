@@ -214,8 +214,10 @@ func test_an_unreadable_save_is_quarantined_not_overwritten() -> void:
 	second.configure(WorldParams.DEFAULT_SEED, path)
 	tree.root.add_child(second)
 	await tree.process_frame
-	assert_false(
-		FileAccess.file_exists(path), "il file illeggibile non è più al percorso di salvataggio"
+	var fresh: Dictionary = WorldSave.load_world(path)
+	assert_true(
+		bool(fresh.get("ok", false)),
+		"al percorso c'è ora un salvataggio valido, non i byte illeggibili"
 	)
 	assert_true(FileAccess.file_exists(path + ".unreadable"), "ma è conservato")
 	tree.root.remove_child(second)

@@ -6,9 +6,11 @@ extends RefCounted
 ## aperto, che ogni camera sia raggiungibile a piedi dal punto di partenza e che
 ## la proporzione di spazio aperto sia ragionevole. Funzione pura del seed.
 ##
-## `validate_world` copre anche la gen_version 3: per ogni livello del piano controlla,
+## `validate_world` copre anche le gen_version 3 e 4: per ogni livello del piano controlla,
 ## con un flood fill sulla geometria REALE dei chunk generati (non sul grafo), che dalla
 ## partenza del livello si raggiungano tutti i nodi e il pozzo (criterio «nessun softlock»).
+## Con la 4 la geometria include i moduli ambientali: si verifica anche che nessun modulo
+## chiuda un nodo, che gli ingombri non si sovrappongano e che ogni landmark abbia il suo.
 
 const MIN_OPEN_FRACTION: float = 0.20
 const MAX_OPEN_FRACTION: float = 0.55
@@ -63,7 +65,7 @@ static func validate_world(
 		levels.append(legacy)
 		errors.append_array(legacy["errors"])
 		return {"valid": errors.is_empty(), "errors": errors, "levels": levels}
-	if gen_version != WorldParams.GEN_VERSION:
+	if not WorldParams.uses_plan(gen_version):
 		errors.append("gen_version non supportata: %d" % gen_version)
 		return {"valid": false, "errors": errors, "levels": levels}
 	var the_plan: WorldPlan = plan
@@ -71,7 +73,7 @@ static func validate_world(
 		the_plan = WorldPlan.generate(world_seed)
 	var shafts: Array[Vector2i] = []
 	for level: int in WorldPlan.LEVEL_COUNT:
-		var layout: WorldLayout = WorldLayout.from_plan(the_plan, level)
+		var layout: WorldLayout = WorldLayout.from_plan(the_plan, level, gen_version)
 		if layout == null:
 			errors.append("livello %d senza nodi" % level)
 			continue
@@ -82,12 +84,15 @@ static func validate_world(
 			errors.append("livello %d: %s" % [level, message])
 	if shafts.size() == WorldPlan.LEVEL_COUNT and shafts[0] != shafts[1]:
 		errors.append("il pozzo non ha la stessa (x, y) sui due livelli")
+	if WorldParams.uses_modules(gen_version):
+		errors.append_array(_check_landmark_modules(the_plan))
 	return {"valid": errors.is_empty(), "errors": errors, "levels": levels}
 
 
 ## Validazione di un livello: partenza e pozzo aperti, tutti i nodi (camere) e il pozzo
-## raggiungibili dalla partenza sulla geometria reale. Restituisce
-## `{valid, errors, open_fraction, reachable_waypoints, waypoint_count, shaft_reachable}`.
+## raggiungibili dalla partenza sulla geometria reale; con moduli (gen 4) anche i controlli
+## di `_check_modules`. Restituisce `{valid, errors, open_fraction, reachable_waypoints,
+## waypoint_count, shaft_reachable, module_count}`.
 static func validate_layout(layout: WorldLayout) -> Dictionary:
 	var grid: PackedByteArray = build_grid(layout)
 	return validate_grid(layout, grid)
@@ -130,6 +135,7 @@ static func validate_grid(layout: WorldLayout, grid: PackedByteArray) -> Diction
 					break
 			if not shaft_ok:
 				break
+	errors.append_array(_check_modules(layout, grid))
 	return {
 		"valid": errors.is_empty(),
 		"errors": errors,
@@ -137,10 +143,12 @@ static func validate_grid(layout: WorldLayout, grid: PackedByteArray) -> Diction
 		"reachable_waypoints": reachable,
 		"waypoint_count": layout.waypoints.size(),
 		"shaft_reachable": shaft_ok,
+		"module_count": layout.modules.size(),
 	}
 
 
-## Terreno dell'intera sezione in un array piatto (riga per riga).
+## Terreno dell'intera sezione in un array piatto (riga per riga). Solo il terreno: le
+## decorazioni e i giacimenti non servono alla validazione e non si generano.
 static func build_grid(layout: WorldLayout) -> PackedByteArray:
 	var size: Vector2i = WorldParams.SECTION_CELLS
 	var cs: int = WorldParams.CHUNK_SIZE
@@ -148,11 +156,58 @@ static func build_grid(layout: WorldLayout) -> PackedByteArray:
 	grid.resize(size.x * size.y)
 	for cy: int in WorldParams.SECTION_CHUNKS.y:
 		for cx: int in WorldParams.SECTION_CHUNKS.x:
-			var chunk: ChunkData = ChunkGenerator.generate(layout, Vector2i(cx, cy))
+			var chunk: ChunkData = ChunkGenerator.generate(layout, Vector2i(cx, cy), false)
 			for y: int in cs:
 				for x: int in cs:
 					grid[(cy * cs + y) * size.x + cx * cs + x] = chunk.terrain[y * cs + x]
 	return grid
+
+
+## Controlli sui moduli di un livello: ingombro dentro la sezione, nessuna sovrapposizione e
+## cella del nodo aperta (nessun modulo chiude un nodo). Vuoto senza moduli.
+static func _check_modules(layout: WorldLayout, grid: PackedByteArray) -> Array[String]:
+	var errors: Array[String] = []
+	var width: int = WorldParams.SECTION_CELLS.x
+	var ring: int = WorldParams.BEDROCK_RING
+	var inner: Rect2i = Rect2i(
+		Vector2i(ring, ring), WorldParams.SECTION_CELLS - Vector2i(ring * 2, ring * 2)
+	)
+	for i: int in layout.modules.size():
+		var placement: ModulePlacement = layout.modules[i]
+		if not inner.encloses(placement.area):
+			errors.append("il modulo %s esce dalla sezione" % placement.module_id)
+			continue
+		var center: Vector2i = placement.center_cell()
+		if Terrain.is_solid(grid[center.y * width + center.x]):
+			errors.append(
+				"il modulo %s chiude il nodo %d" % [placement.module_id, placement.node_id]
+			)
+		for j: int in range(i + 1, layout.modules.size()):
+			if placement.area.intersects(layout.modules[j].area):
+				errors.append(
+					(
+						"i moduli %s e %s si sovrappongono"
+						% [placement.module_id, layout.modules[j].module_id]
+					)
+				)
+	return errors
+
+
+## Ogni landmark del piano ha un modulo e i moduli dei landmark sono tutti diversi.
+static func _check_landmark_modules(plan: WorldPlan) -> Array[String]:
+	var errors: Array[String] = []
+	var result: ModuleAssigner.Result = ModuleAssigner.assign_plan(plan)
+	for node_id: int in result.unplaced_landmarks:
+		errors.append("il landmark %d non ha un modulo" % node_id)
+	var seen: Dictionary[StringName, bool] = {}
+	for placement: ModulePlacement in result.placements:
+		var node: PlanNode = plan.node_at(placement.node_id)
+		if node == null or node.kind != PlanNode.KIND_LANDMARK:
+			continue
+		if seen.has(placement.module_id):
+			errors.append("il modulo %s è usato da più landmark" % placement.module_id)
+		seen[placement.module_id] = true
+	return errors
 
 
 static func _flood_fill(grid: PackedByteArray, start: Vector2i) -> PackedByteArray:

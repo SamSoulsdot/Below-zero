@@ -58,6 +58,8 @@ var facing: Vector2 = Vector2.DOWN
 ## Se true la lampada non sfarfalla (accessibilità, GDD §13).
 var reduced_effects: bool = false
 var digging: bool = false
+## Se true il personaggio resta fermo (animazione del pozzo): niente movimento né scavo.
+var frozen: bool = false
 ## Asse dell'ultimo movimento (`RIGHT` orizzontale, `DOWN` verticale): spareggio (CX-29).
 var move_axis: Vector2i = Vector2i.RIGHT
 ## Cella che lo scavo colpirebbe ora (evidenziata); `DigTargeting.NONE` se nessuna.
@@ -107,6 +109,13 @@ func _ready() -> void:
 func advance(delta: float) -> void:
 	var step: float = minf(delta, PlayerMotion.MAX_STEP)
 	_clock += step
+	if frozen:
+		velocity = Vector2.ZERO
+		digging = false
+		stats.update(step, lamp_on, false)
+		_animate(step, DigTargeting.NONE)
+		_flicker(step)
+		return
 	var move: Vector2 = input.get_move_vector()
 	if move != Vector2.ZERO:
 		facing = move
@@ -183,6 +192,13 @@ func covered_cells() -> Array[Vector2i]:
 ## Centro del collider (3 px sopra i piedi).
 func center() -> Vector2:
 	return position - Vector2(0.0, COLLIDER_LIFT)
+
+
+## Sposta e attenua solo la figura (animazione di discesa/risalita): `offset` in pixel
+## rispetto ai piedi, `alpha` 0..1. Non tocca posizione, collisione né luci.
+func set_dive(offset: Vector2, alpha: float) -> void:
+	_sprite.position = offset
+	_sprite.modulate.a = alpha
 
 
 ## Teletrasporta il personaggio (caricamento, test).

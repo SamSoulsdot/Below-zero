@@ -1,6 +1,6 @@
 extends TestCase
-## Persistenza della creatura: `CreatureBrain.to_dict/from_dict` e
-## `CreatureActor.save_state/restore_state` (formato versione 1).
+## Persistenza della creatura: `CreatureBrain.to_dict/from_dict` (formato 2, il 1 si legge
+## ancora) e `CreatureActor.save_state/restore_state` (formato 1).
 
 const DT: float = 0.05
 const LAIR: Vector2i = Vector2i(10, 0)
@@ -165,7 +165,7 @@ func test_malformed_data_is_rejected_without_changing_the_state() -> void:
 
 func test_unknown_or_missing_version_is_rejected() -> void:
 	var before: Dictionary = _brain.to_dict()
-	for version: Variant in [0, 2, 999, "1", 1.5, null]:
+	for version: Variant in [0, 3, 999, "2", 1.5, null]:
 		var data: Dictionary = before.duplicate(true)
 		data["v"] = version
 		assert_false(_brain.from_dict(data), "versione %s" % str(version))
@@ -213,6 +213,60 @@ func test_to_dict_survives_json_and_var_to_str_without_loss() -> void:
 	var from_var: CreatureBrain = _new_brain()
 	assert_true(from_var.from_dict(via_var))
 	assert_eq(from_var.to_dict(), data)
+
+
+func test_version_1_brain_data_is_still_read_with_no_prowl_state() -> void:
+	var legacy: Dictionary = {
+		"v": 1,
+		"state": int(CreatureBrain.State.SEARCH),
+		"state_time": 2.0,
+		"light_time": 0.0,
+		"cooldown": 0.5,
+		"arrival": true,
+		"lair": [LAIR.x, LAIR.y],
+	}
+	assert_true(_brain.from_dict(legacy), "formato 1 accettato")
+	assert_eq(_brain.get_state(), CreatureBrain.State.SEARCH)
+	var current: Dictionary = _brain.to_dict()
+	assert_eq(current["v"], CreatureBrain.SAVE_VERSION)
+	assert_eq(current["prowl_count"], 0)
+	assert_eq(current["calm"], false)
+
+
+func test_prowl_fields_round_trip_and_hostile_values_are_rejected() -> void:
+	_brain._state = CreatureBrain.State.PROWL
+	_brain._prowl_count = 3
+	_brain._prowl_wait = 12.5
+	_brain._prowl_reached = true
+	_brain._prowl_dwell = 4.0
+	_brain._cue_timer = 1.5
+	_brain._cue_index = 7
+	_brain._retreat_calm = true
+	var data: Dictionary = _brain.to_dict()
+	var parsed: Variant = JSON.parse_string(JSON.stringify(data))
+	var target: CreatureBrain = _new_brain()
+	assert_true(target.from_dict(parsed), "stato PROWL dopo JSON")
+	assert_eq(target.get_state(), CreatureBrain.State.PROWL)
+	assert_eq(target.to_dict(), data, "round-trip identico")
+	for key: String in ["prowl_wait", "prowl_dwell", "cue_timer"]:
+		var bad: Dictionary = data.duplicate(true)
+		bad[key] = -1.0
+		assert_false(_new_brain().from_dict(bad), "%s negativo" % key)
+		bad[key] = NAN
+		assert_false(_new_brain().from_dict(bad), "%s NaN" % key)
+	for key: String in ["prowl_count", "cue_index"]:
+		var bad: Dictionary = data.duplicate(true)
+		bad[key] = -3
+		assert_false(_new_brain().from_dict(bad), "%s negativo" % key)
+		bad[key] = "x"
+		assert_false(_new_brain().from_dict(bad), "%s non numerico" % key)
+	for key: String in ["prowl_reached", "calm"]:
+		var bad: Dictionary = data.duplicate(true)
+		bad[key] = 1
+		assert_false(_new_brain().from_dict(bad), "%s non booleano" % key)
+	var missing: Dictionary = data.duplicate(true)
+	missing.erase("calm")
+	assert_false(_new_brain().from_dict(missing), "il formato 2 richiede tutti i campi")
 
 
 # --- Attore -----------------------------------------------------------------

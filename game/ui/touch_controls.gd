@@ -23,6 +23,8 @@ var _stick_pos: Vector2 = Vector2.ZERO
 var _action_index: int = -1
 var _run_index: int = -1
 var _place_index: int = -1
+## Controlli che assorbono i tocchi mentre sono visibili (pulsante e vista della mappa).
+var _guards: Array[Control] = []
 
 
 func _ready() -> void:
@@ -62,6 +64,40 @@ func stick_radius() -> float:
 	return button_diameter() * 0.75
 
 
+## Protegge un controllo: finché è visibile, un tocco iniziato sul suo riquadro non muove né
+## agisce sul mondo (pulsante della mappa, vista della mappa a schermo intero).
+func guard(control: Control) -> void:
+	if control != null and not _guards.has(control):
+		_guards.append(control)
+
+
+## Toglie la protezione data da `guard`.
+func unguard(control: Control) -> void:
+	_guards.erase(control)
+
+
+## True se `point` cade su un controllo protetto e visibile.
+func is_guarded(point: Vector2) -> bool:
+	for control: Control in _guards:
+		if is_instance_valid(control) and control.is_visible_in_tree():
+			if control.get_global_rect().has_point(point):
+				return true
+	return false
+
+
+## Rilascia stick e pulsanti (p. es. quando si apre la mappa con un dito appoggiato).
+func release_all() -> void:
+	_stick_index = -1
+	_action_index = -1
+	_run_index = -1
+	_place_index = -1
+	if input != null:
+		input.touch_vector = Vector2.ZERO
+		input.touch_action = false
+		input.touch_run = false
+	queue_redraw()
+
+
 func _fit() -> void:
 	position = Vector2.ZERO
 	size = get_viewport().get_visible_rect().size
@@ -86,6 +122,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _press(index: int, point: Vector2) -> void:
+	if is_guarded(point):
+		return
 	var radius: float = button_diameter() * 0.5 * 1.15
 	if _action_index == -1 and point.distance_to(action_center()) <= radius:
 		_action_index = index

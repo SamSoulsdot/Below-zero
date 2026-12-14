@@ -271,26 +271,67 @@ func _levels() -> void:
 	_teleport(model.shaft_cell() + Vector2i(0, 2), Vector2.UP)
 	await _frames(30)
 	_shot("21_shaft_top")
-	_check(_world.travel_through_shaft(), "discesa dal pozzo")
-	await _frames(40)
+	_check(_world.begin_shaft_travel(), "discesa animata dal pozzo")
+	await _frames(14)
+	_shot("22a_shaft_travel_out")
+	_check(
+		_world.is_traveling() and _world.player.frozen,
+		"durante l'animazione il personaggio è bloccato"
+	)
+	await _wait_until(func() -> bool: return not _world.is_traveling(), 240)
+	await _frames(6)
 	_shot("22_level1_arrival")
 	_check(model.level == 1, "livello 1 attivo")
-	var far: Vector2i = model.shaft_cell()
-	for node: PlanNode in model.plan.nodes_of_level(1):
-		if (
-			(node.pos - model.shaft_cell()).length_squared()
-			> (far - model.shaft_cell()).length_squared()
-		):
-			far = node.pos
-	_teleport(far, Vector2.DOWN)
-	await _frames(40)
-	_shot("23_level1_chamber")
+	_check(not _world.player.frozen, "controlli restituiti all'arrivo")
+	_check(_world.threats.actor_for_level(1) != null, "una creatura anche al livello 1")
+	await _landmarks(model, "23")
 	_teleport(model.shaft_cell(), Vector2.DOWN)
 	await _frames(10)
-	_check(_world.travel_through_shaft(), "risalita dal pozzo")
-	await _frames(40)
+	_check(_world.begin_shaft_travel(), "risalita animata dal pozzo")
+	await _wait_until(func() -> bool: return not _world.is_traveling(), 240)
+	await _frames(6)
 	_shot("24_back_on_level0")
 	_check(model.level == 0, "di nuovo al livello 0")
+	await _landmarks(model, "25")
+	await _map_view()
+
+
+## Un landmark del livello attivo: si va al suo centro e si scatta (identità di area).
+func _landmarks(model: WorldModel, prefix: String) -> void:
+	var layout: WorldLayout = model.layout_of(model.level)
+	_check(layout != null and not layout.modules.is_empty(), "il livello ha moduli collocati")
+	if layout == null or layout.modules.is_empty():
+		return
+	var count: int = 0
+	for placement: ModulePlacement in layout.modules:
+		if placement.def.role != ModuleDef.ROLE_LANDMARK:
+			continue
+		_teleport(placement.center_cell() + Vector2i(0, 3), Vector2.UP)
+		await _frames(30)
+		_shot("%s_landmark_%s_L%d" % [prefix, placement.module_id, model.level])
+		count += 1
+		if count >= 2:
+			break
+	_check(count > 0, "almeno un landmark visitato sul livello %d" % model.level)
+
+
+## La mappa multilivello si apre, mette in pausa il mondo e mostra l'esplorato.
+func _map_view() -> void:
+	var view: MapView = _main.map_view
+	_check(view != null, "MapView istanziata")
+	if view == null:
+		return
+	view.open()
+	await _frames(8)
+	_shot("26_map_open")
+	_check(
+		view.is_open() and _world.process_mode == Node.PROCESS_MODE_DISABLED,
+		"mappa aperta, mondo in pausa"
+	)
+	_check(_world.map_memory.known_count(0) > 0, "il livello 0 ha celle note")
+	view.close()
+	await _frames(4)
+	_check(_world.process_mode != Node.PROCESS_MODE_DISABLED, "mondo ripreso alla chiusura")
 
 
 func _blocked(player: Player, model: WorldModel) -> bool:

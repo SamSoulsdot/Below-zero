@@ -143,3 +143,18 @@ static func deposit_tile(deposit_value: int, variant_hash: int) -> Vector2i:
 		return NO_TILE
 	var row: int = 1 if deposit_value == ChunkData.DEPOSIT_EXHAUSTED else 0
 	return Vector2i(variant_hash % 4, row)
+
+
+## Tessera dell'oggetto di scena (`props_crosta.png`: colonna = codice - 4, riga = variante A/B)
+## per un codice `decor` 4..11; `NO_TILE` se il codice non è un oggetto di scena.
+static func prop_tile(code: int, variant_hash: int) -> Vector2i:
+	if code < ChunkData.DECOR_PROP_FIRST or code > ChunkData.DECOR_PROP_LAST:
+		return NO_TILE
+	return Vector2i(code - ChunkData.DECOR_PROP_FIRST, (variant_hash >> 1) & 1)
+
+
+## Tessera della decalcomania (`floor_decals.png`, 6×1) per un codice `decor` 32..37.
+static func decal_tile(code: int) -> Vector2i:
+	if code < ChunkData.DECOR_FLOOR_FIRST or code > ChunkData.DECOR_FLOOR_LAST:
+		return NO_TILE
+	return Vector2i(code - ChunkData.DECOR_FLOOR_FIRST, 0)

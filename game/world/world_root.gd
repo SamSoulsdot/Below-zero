@@ -9,6 +9,8 @@ extends Node2D
 
 ## Azione contestuale corrente (priorità: oggetto > giacimento > roccia, GDD §5.3).
 enum Context { NONE, DIG, EXTRACT, BACKPACK, SHAFT }
+## Fase dell'animazione del pozzo: discesa/salita della figura, poi arrivo.
+enum Travel { NONE, OUT, IN }
 
 const AMBIENT_COLOR: Color = Color(0.10, 0.12, 0.18)
 const CRYSTAL_LIGHT_COUNT: int = 6
@@ -26,12 +28,16 @@ const BACKPACK_REACH_PX: float = 22.0
 const RECOVER_HOLD_S: float = 0.6
 ## Distanza (px) dal centro del pozzo entro cui l'azione tenuta scende o sale.
 const SHAFT_REACH_PX: float = 20.0
-## Livello che ospita la creatura (M2: una sola creatura, nel livello superiore).
-const CREATURE_LEVEL: int = 0
 ## Raggio (celle) della ricerca di una cella libera se l'arrivo è ostruito.
 const ARRIVAL_SEARCH_RADIUS: int = 12
 ## Transizione di morte (s): dissolvenza in nero e ritorno (GDD §5.8).
 const DEATH_FADE_S: float = 0.6
+## Animazione del pozzo (≤ 0,9 s in tutto, dopo la pressione tenuta): uscita e arrivo.
+const SHAFT_OUT_S: float = 0.40
+const SHAFT_IN_S: float = 0.45
+## Spostamento in pixel della figura che scende/sale e tempo prima di restituire i comandi.
+const DIVE_PX: float = 12.0
+const ARRIVAL_FREEZE_S: float = 0.15
 
 ## Percorso del salvataggio; vuoto = sessione effimera (nessuna lettura/scrittura).
 var save_path: String = ""
@@ -44,6 +50,9 @@ var chunks: ChunkManager
 var camera: CameraRig
 var fx: DigEffects
 var marker: TargetMarker
+## Minaccia: una creatura per livello, che può seguire dal pozzo (TD §12).
+var threats: ThreatManager
+## Creatura del livello 0 (compatibilità con il prototipo a una creatura).
 var creature: CreatureActor
 ## Effetti sonori segnaposto (M2): dentro il SubViewport del mondo, che ha
 ## `audio_listener_enable_2d` attivo (main.tscn): l'ascoltatore 2D segue la camera.
@@ -63,6 +72,10 @@ var sound_left: float = 0.0
 var deaths: int = 0
 ## Quante volte il giocatore ha cambiato livello in questa sessione (test, diagnostica).
 var level_changes: int = 0
+## Memoria della mappa: celle viste per livello (P-10).
+var map_memory: MapMemory
+## Fase dell'animazione del pozzo in corso.
+var travel_phase: int = Travel.NONE
 
 var _entities: Node2D
 var _warning: CollapseWarning
@@ -71,12 +84,20 @@ var _shades: Array[ShadeActor] = []
 var _loaded_state: PlayerState = null
 ## Stato salvato della creatura (vuoto: nessuno, la creatura parte dormiente).
 var _loaded_creature: Dictionary = {}
+var _loaded_map: Array = []
+var _last_reveal_cell: Vector2i = Vector2i(-99999, -99999)
 ## Livello attivo del salvataggio caricato (applicato dopo il ripristino della creatura).
 var _loaded_level: int = 0
+## Seed da non riproporre quando se ne sceglie uno nuovo (spedizione appena archiviata).
+var _avoid_seeds: Array[int] = []
 var _shaft_marker: ShaftMarker
+var _ambient: CanvasModulate
+var _prop_lights: PropLights
 ## Dopo un viaggio nel pozzo serve rilasciare l'azione prima di poterne iniziare un altro
 ## (tenendo premuto si rimbalzava tra i livelli: revisione del ciclo 2).
 var _shaft_needs_release: bool = false
+var _travel_t: float = 0.0
+var _travel_down: bool = true
 ## Distanza percorsa dall'ultimo passo udibile (px).
 var _step_accum: float = 0.0
 var _last_step_pos: Vector2 = Vector2.ZERO
@@ -93,13 +114,19 @@ var _target_terrain: int = Terrain.OPEN
 
 
 ## Imposta seed e percorso di salvataggio prima di aggiungere il nodo all'albero.
-func configure(seed_value: int, path: String) -> void:
-	world_seed = seed_value & Rng.MASK32
+## `ExpeditionSeed.AUTO` come seed: si usa quello del salvataggio, o se ne sceglie uno nuovo.
+func configure(seed_value: int, path: String, avoid: Array[int] = []) -> void:
+	world_seed = seed_value if seed_value == ExpeditionSeed.AUTO else seed_value & Rng.MASK32
 	save_path = path
+	_avoid_seeds = avoid
 
 
 func _ready() -> void:
 	var start: Vector2 = _load_or_create()
+	if not _loaded_map.is_empty():
+		map_memory = MapMemory.from_packed(_loaded_map, model.level_count())
+	if map_memory == null:
+		map_memory = MapMemory.new(model.level_count())
 	_build_nodes()
 	player.world = model
 	player.reduced_effects = reduced_effects
@@ -107,9 +134,11 @@ func _ready() -> void:
 	marker.reduced_effects = reduced_effects
 	player.place_at(start)
 	_apply_state(_loaded_state)
-	_connect_gameplay()
+	# Il livello salvato è attivo prima di ripristinare le creature (lo stato di quelle del
+	# livello attivo si controlla sul terreno di quel livello).
 	if _loaded_level != model.level:
 		model.set_level(_loaded_level)
+	_connect_gameplay()
 	_on_level_entered()
 	chunks.load_around(player.position)
 	player.cell_dug.connect(_on_cell_dug)
@@ -117,16 +146,19 @@ func _ready() -> void:
 	player.dig_blocked.connect(fx.sparks)
 	player.extract_blocked.connect(fx.sparks)
 	Game.change_state(Game.State.EXPEDITION)
+	save_now()
 
 
 func _process(delta: float) -> void:
 	var step: float = minf(delta, PlayerMotion.MAX_STEP)
 	_update_fade(step)
+	_update_travel(step)
 	if not _dying:
 		_update_context(step)
 		if player.dig.target != DigTargeting.NONE:
 			_target_terrain = model.terrain_at(player.dig.target)
 		player.advance(step)
+		_update_map()
 		_update_steps(step)
 		_update_place_support()
 		_update_world_systems(step)
@@ -199,7 +231,8 @@ func save_now() -> bool:
 		stores,
 		player.position,
 		snapshot(),
-		creature.save_state()
+		threats.save_state(),
+		map_memory.to_packed()
 	)
 	if error != OK:
 		push_warning("Salvataggio non riuscito: %s" % error_string(error))
@@ -213,6 +246,8 @@ func save_now() -> bool:
 ## Applica le impostazioni di accessibilità (effetti ridotti).
 func apply_settings(settings: GameSettings) -> void:
 	reduced_effects = settings.reduced_effects
+	if _prop_lights != null:
+		_prop_lights.reduced_effects = reduced_effects
 	if player == null:
 		return
 	player.reduced_effects = reduced_effects
@@ -235,10 +270,12 @@ func _view_size() -> Vector2i:
 
 
 ## Carica il salvataggio (gen 2 a un livello o gen 3 a due livelli, Q-19) o crea un mondo
-## nuovo (gen 3). Il livello salvato si attiva dopo il ripristino della creatura.
+## nuovo (gen 4). Il livello salvato si attiva prima del ripristino delle creature.
 func _load_or_create() -> Vector2:
 	if save_path != "" and WorldSave.exists(save_path):
 		var loaded: Dictionary = WorldSave.load_world(save_path)
+		if loaded["ok"] and world_seed == ExpeditionSeed.AUTO:
+			world_seed = loaded["seed"]
 		if loaded["ok"] and loaded["seed"] == world_seed:
 			model = WorldModel.new(world_seed, loaded["gen_version"], loaded["plan"])
 			var stores: Array[DeltaStore] = []
@@ -246,6 +283,7 @@ func _load_or_create() -> Vector2:
 			if model.load_level_deltas(stores):
 				_loaded_state = loaded["state"]
 				_loaded_creature = loaded["creature"]
+				_loaded_map = loaded["map"]
 				_loaded_level = loaded["level"]
 				return loaded["player"]
 			loaded = {"ok": false, "reason": "levels"}
@@ -253,19 +291,27 @@ func _load_or_create() -> Vector2:
 		var reason: String = "seed" if loaded["ok"] else String(loaded["reason"])
 		push_warning("Salvataggio non caricabile (%s): messo da parte, nuovo mondo." % reason)
 		WorldSave.quarantine(save_path)
+	if world_seed == ExpeditionSeed.AUTO:
+		world_seed = ExpeditionSeed.fresh(_avoid_seeds)
 	model = WorldModel.new(world_seed)
+	# Un mondo nuovo si scrive subito: il seed scelto non deve cambiare al prossimo avvio.
+	_state_dirty = true
 	return model.spawn_position()
 
 
 func _build_nodes() -> void:
-	var modulate_node: CanvasModulate = CanvasModulate.new()
-	modulate_node.color = AMBIENT_COLOR
-	add_child(modulate_node)
+	_ambient = CanvasModulate.new()
+	_ambient.color = AMBIENT_COLOR
+	add_child(_ambient)
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
 	chunks = ChunkManager.new()
 	add_child(chunks)
 	chunks.setup(model, _entities)
+	_prop_lights = PropLights.new()
+	_prop_lights.reduced_effects = reduced_effects
+	add_child(_prop_lights)
+	_prop_lights.setup(chunks)
 	fx = DigEffects.new()
 	add_child(fx)
 	marker = TargetMarker.new()
@@ -280,8 +326,8 @@ func _build_nodes() -> void:
 	add_child(_entities)
 	player = Player.new()
 	_entities.add_child(player)
-	creature = CreatureActor.new()
-	_entities.add_child(creature)
+	threats = ThreatManager.new()
+	_entities.add_child(threats)
 	audio = AudioDirector.new()
 	audio.reduced_effects = reduced_effects
 	add_child(audio)
@@ -327,6 +373,7 @@ func _update_marker() -> void:
 
 
 func _refresh_crystal_lights() -> void:
+	_prop_lights.refresh(player.center())
 	var points: PackedVector2Array = chunks.nearest_crystals(
 		player.center(), CRYSTAL_LIGHT_COUNT, CRYSTAL_LIGHT_RANGE
 	)
@@ -350,6 +397,15 @@ func _on_dig_impact(cell: Vector2i) -> void:
 
 ## Passi udibili in base allo spostamento effettivo (rumore percepito: GDD §5.11):
 ## spingendo contro una parete la velocità resta, lo spostamento no.
+## Rivela le celle attorno al giocatore quando cambia cella (anche dopo un cambio di livello).
+func _update_map() -> void:
+	var cell: Vector2i = WorldParams.cell_of_point(player.center())
+	if cell == _last_reveal_cell:
+		return
+	_last_reveal_cell = cell
+	map_memory.reveal(model, cell, MapMemory.DEFAULT_RADIUS)
+
+
 func _update_steps(_step: float) -> void:
 	_step_accum += player.position.distance_to(_last_step_pos)
 	_last_step_pos = player.position
@@ -358,9 +414,34 @@ func _update_steps(_step: float) -> void:
 		audio.play(SfxSynth.STEP, player.center())
 
 
-func _on_creature_event(event: StringName) -> void:
-	if event == &"telegraph_started":
-		audio.play(SfxSynth.CREATURE_TELEGRAPH, creature.position)
+func _on_creature_event(event: StringName, level: int) -> void:
+	if event == &"telegraph_started" and level == model.level:
+		audio.play(SfxSynth.CREATURE_TELEGRAPH, _nearest_threat_position())
+
+
+## Cue direzionali della minaccia (graffi, respiro, avviso dal pozzo): solo sul livello
+## in cui si trova il giocatore, posizionali così da sentirne la direzione.
+func _on_threat_cue(cue: StringName, world_pos: Vector2, level: int) -> void:
+	if level != model.level:
+		return
+	audio.play_cue(cue, world_pos)
+	# Parità visiva (C-34): l'avviso sonoro si aggiunge all'indicatore di direzione sul bordo.
+	var offset: Vector2 = world_pos - player.center()
+	if offset.length_squared() > 1.0:
+		sound_direction = offset.normalized()
+		sound_left = 2.5
+
+
+## Posizione della creatura del livello attivo più vicina al giocatore.
+func _nearest_threat_position() -> Vector2:
+	var best: Vector2 = player.center()
+	var best_distance: float = INF
+	for actor: CreatureActor in threats.actors_on_level(model.level):
+		var distance: float = actor.position.distance_to(player.center())
+		if distance < best_distance:
+			best_distance = distance
+			best = actor.position
+	return best
 
 
 func _on_player_damaged(_amount: int, _source: StringName) -> void:
@@ -379,12 +460,15 @@ func _connect_gameplay() -> void:
 	collapse.warning_started.connect(_on_warning_started)
 	collapse.warning_cancelled.connect(_warning.hide_zone)
 	collapse.collapsed.connect(_on_collapsed)
-	creature.setup(model)
-	# Dopo setup e con le celle scavate già nel modello (la posizione in roccia è scartata).
-	if not _loaded_creature.is_empty() and not creature.restore_state(_loaded_creature):
-		push_warning("Stato della creatura non ripristinabile: la creatura riparte dormiente.")
-	creature.hit_player.connect(_on_creature_hit)
-	creature.event_raised.connect(_on_creature_event)
+	threats.setup(model)
+	creature = threats.primary()
+	# Dopo setup, con il livello salvato già attivo e le celle scavate nel modello (la
+	# posizione in roccia è scartata).
+	if not _loaded_creature.is_empty() and not threats.restore_state(_loaded_creature):
+		push_warning("Stato delle creature non ripristinabile: le creature ripartono dormienti.")
+	threats.hit_player.connect(_on_creature_hit)
+	threats.event_raised.connect(_on_creature_event)
+	threats.cue_requested.connect(_on_threat_cue)
 	player.stats.damaged.connect(_on_player_damaged)
 	_last_energy_state = player.stats.energy_state()
 	_last_step_pos = player.position
@@ -441,6 +525,10 @@ func _update_context(step: float) -> void:
 		context = Context.NONE
 	var holding: bool = context == Context.BACKPACK or context == Context.SHAFT
 	player.action_suppressed = holding
+	if is_traveling():
+		_recover_hold = 0.0
+		recover_fraction = 0.0
+		return
 	if _shaft_needs_release and not player.input.is_action_held():
 		_shaft_needs_release = false
 	if context == Context.SHAFT and _shaft_needs_release:
@@ -452,7 +540,7 @@ func _update_context(step: float) -> void:
 			if context == Context.BACKPACK:
 				_recover_backpack(near)
 			else:
-				travel_through_shaft()
+				begin_shaft_travel()
 	else:
 		_recover_hold = maxf(0.0, _recover_hold - step * 2.0)
 	recover_fraction = clampf(_recover_hold / RECOVER_HOLD_S, 0.0, 1.0)
@@ -523,12 +611,10 @@ func _update_place_support() -> void:
 func _update_world_systems(step: float) -> void:
 	var occupied: Array[Vector2i] = player.covered_cells()
 	collapse.update(step, occupied)
-	var creature_here: bool = model.level == CREATURE_LEVEL
-	if creature_here:
-		creature.advance(
-			step, player.center(), player.noise_level(), player.stats.lamp_factor(), player.facing
-		)
-	var active: bool = creature_here and creature.state != CreatureBrain.State.DORMANT
+	threats.advance(
+		step, player.center(), player.noise_level(), player.stats.lamp_factor(), player.facing
+	)
+	var active: bool = threats.is_in_action()
 	if active:
 		# B-08: niente recupero lento mentre la creatura è in azione.
 		player.stats.note_danger()
@@ -628,7 +714,7 @@ func _respawn() -> void:
 	_markers.sync(backpacks, model.level)
 	player.dig.progress = 0.0
 	player.extract.progress = 0.0
-	creature.reset()
+	threats.reset()
 	_warning.clear()
 	_recover_hold = 0.0
 	_state_dirty = true
@@ -642,25 +728,99 @@ func near_shaft() -> bool:
 	return player.center().distance_to(model.shaft_position()) <= SHAFT_REACH_PX
 
 
-## Scende o sale dal pozzo: stesso (x, y) sull'altro livello (TECHNICAL_DESIGN §7.6).
+## Scende o sale dal pozzo subito, con una dissolvenza dal nero (API diretta, senza
+## l'animazione della figura: la usano i test e i salvataggi di emergenza).
 ## Restituisce false se dal livello attivo non c'è un collegamento verticale.
 func travel_through_shaft() -> bool:
-	var target: int = model.other_level()
-	if target < 0 or _dying:
+	if is_traveling() or not _commit_shaft_travel():
 		return false
-	_switch_level(target)
-	_shaft_needs_release = true
-	player.place_at(_free_arrival(model.shaft_cell()))
-	_last_step_pos = player.position
-	chunks.load_around(player.position)
-	_first_frame = true
 	# Breve dissolvenza dal nero (≤ 0,6 s, GDD §5.16): nasconde il ricaricamento delle viste.
 	fade = 1.0
 	_fade_dir = -1.0
 	audio.play(SfxSynth.STEP, player.center())
+	return true
+
+
+## True durante l'animazione del pozzo (la figura scende o sale, poi arriva).
+func is_traveling() -> bool:
+	return travel_phase != Travel.NONE
+
+
+## Avvia l'animazione del pozzo: la figura scende (o sale) nel passaggio con i pioli e
+## l'aria del pozzo, lo schermo si oscura, poi si arriva sull'altro livello (TD §7.6).
+## Restituisce false se non c'è un collegamento o un'animazione è già in corso.
+func begin_shaft_travel() -> bool:
+	if _dying or is_traveling() or model.other_level() < 0:
+		return false
+	travel_phase = Travel.OUT
+	_travel_t = 0.0
+	_travel_down = model.other_level() > model.level
+	player.frozen = true
+	audio.play(SfxSynth.LADDER, player.center())
+	audio.play(SfxSynth.WHOOSH)
+	return true
+
+
+## Cambio di livello vero e proprio: stesso (x, y) sull'altro livello (TD §7.6).
+func _commit_shaft_travel() -> bool:
+	var target: int = model.other_level()
+	if target < 0 or _dying:
+		return false
+	var origin: int = model.level
+	_switch_level(target)
+	_shaft_needs_release = true
+	player.place_at(_free_arrival(model.shaft_cell()))
+	threats.on_level_changed(origin, target, WorldParams.cell_of_point(player.center()))
+	_last_step_pos = player.position
+	chunks.load_around(player.position)
+	_first_frame = true
 	_state_dirty = true
 	save_now()
 	return true
+
+
+## Fasi dell'animazione: uscita (oscuramento), cambio di livello, arrivo (schiarita).
+func _update_travel(step: float) -> void:
+	if travel_phase == Travel.NONE:
+		return
+	if _dying:
+		_end_travel()
+		return
+	_travel_t += step
+	var direction: float = 1.0 if _travel_down else -1.0
+	if travel_phase == Travel.OUT:
+		var k: float = clampf(_travel_t / SHAFT_OUT_S, 0.0, 1.0)
+		fade = k * k
+		player.set_dive(Vector2(0.0, direction * DIVE_PX * k), 1.0 - 0.7 * k)
+		if k >= 1.0:
+			if not _commit_shaft_travel():
+				_end_travel()
+				return
+			fade = 1.0
+			travel_phase = Travel.IN
+			_travel_t = 0.0
+		return
+	var progress: float = clampf(_travel_t / SHAFT_IN_S, 0.0, 1.0)
+	var eased: float = 1.0 - (1.0 - progress) * (1.0 - progress)
+	fade = 1.0 - eased
+	# Scendendo si arriva dall'alto (si cade sulla pedana), salendo si esce dal basso.
+	var start_offset: float = -DIVE_PX * 1.5 if _travel_down else DIVE_PX
+	player.set_dive(Vector2(0.0, start_offset * (1.0 - eased)), 0.4 + 0.6 * eased)
+	if _travel_t >= ARRIVAL_FREEZE_S:
+		player.frozen = false
+	if progress >= 1.0:
+		fx.dust(WorldParams.cell_of_point(player.center()), Terrain.ROCK_H1)
+		audio.play(SfxSynth.LAND, player.center())
+		_end_travel()
+
+
+## Chiude l'animazione (fine normale, morte o collegamento perso): comandi e figura ripristinati.
+func _end_travel() -> void:
+	travel_phase = Travel.NONE
+	player.frozen = false
+	player.set_dive(Vector2.ZERO, 1.0)
+	if _fade_dir == 0.0:
+		fade = 0.0
 
 
 ## Cambia il livello attivo: annulla crolli e scavi in corso, scarica le viste (tramite il
@@ -687,7 +847,12 @@ func _on_level_entered() -> void:
 	else:
 		_shaft_marker.visible = false
 	_markers.sync(backpacks, model.level)
-	creature.visible = model.level == CREATURE_LEVEL
+	_last_reveal_cell = Vector2i(-99999, -99999)
+	audio.set_ambience(model.level)
+	var region: RegionDef = model.region_of_level(model.level)
+	if region != null:
+		_ambient.color = region.ambient
+		_prop_lights.set_level_color(region.ambient)
 	_light_timer = 0.0
 
 

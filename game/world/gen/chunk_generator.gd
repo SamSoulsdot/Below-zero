@@ -6,6 +6,10 @@ extends RefCounted
 ## il risultato non dipende dall'ordine in cui i chunk vengono richiesti.
 ## Il terreno si calcola su una cornice di 1 cella attorno al chunk, così le
 ## decorazioni non dipendono dai chunk vicini.
+##
+## Con un layout di gen_version 4 i moduli ambientali (`ModuleStamper`) si applicano sulla
+## stessa finestra PRIMA di gallerie e pozzo, che quindi restano sempre aperti, e le
+## decorazioni seguono tema e moduli (`DecorPainter`). Per le versioni 2 e 3 nulla cambia.
 
 const HALO: int = 1
 const CAVE_THRESHOLD: int = 143
@@ -39,8 +43,9 @@ const SALT_DEPOSIT: int = 0x1007
 const SALT_DEPOSIT_HITS: int = 0x1009
 
 
-## Genera il chunk `key` (le coordinate fuori sezione danno solo roccia di confine).
-static func generate(layout: WorldLayout, key: Vector2i) -> ChunkData:
+## Genera il chunk `key` (le coordinate fuori sezione danno solo roccia di confine). Con
+## `with_decor = false` salta decorazioni e giacimenti (basta il terreno: validatore).
+static func generate(layout: WorldLayout, key: Vector2i, with_decor: bool = true) -> ChunkData:
 	var data: ChunkData = ChunkData.new(key)
 	var size: int = WorldParams.CHUNK_SIZE
 	if not WorldParams.chunk_in_section(key):
@@ -48,19 +53,58 @@ static func generate(layout: WorldLayout, key: Vector2i) -> ChunkData:
 		return data
 	var origin: Vector2i = key * size
 	var side: int = size + 2 * HALO
-	var halo: PackedByteArray = _base_halo(layout, origin, side)
+	var stamps: Array[PackedByteArray] = []
+	if layout.has_identity() and not layout.modules.is_empty():
+		stamps = ModuleStamper.stamp_window(layout, origin, side, HALO)
+	var overlay: PackedByteArray = PackedByteArray() if stamps.is_empty() else stamps[0]
+	var halo: PackedByteArray = _base_halo(layout, origin, side, overlay)
 	_carve_corridors(layout, halo, origin, side)
 	if layout.has_shaft():
 		_carve_shaft(layout, halo, origin, side)
 	for y: int in size:
 		for x: int in size:
-			var index: int = y * size + x
-			var h_index: int = (y + HALO) * side + (x + HALO)
-			data.terrain[index] = halo[h_index]
-			if halo[h_index] == Terrain.OPEN and Terrain.is_solid(halo[h_index - side]):
-				data.decor[index] = _crystal_at(layout, origin.x + x, origin.y + y)
+			data.terrain[y * size + x] = halo[(y + HALO) * side + (x + HALO)]
+	if not with_decor:
+		return data
+	if layout.has_identity():
+		var module_decor: PackedByteArray = PackedByteArray() if stamps.is_empty() else stamps[1]
+		_decorate_identity(layout, data, halo, overlay, module_decor, origin)
+	else:
+		for y: int in size:
+			for x: int in size:
+				var h_index: int = (y + HALO) * side + (x + HALO)
+				if halo[h_index] == Terrain.OPEN and Terrain.is_solid(halo[h_index - side]):
+					data.decor[y * size + x] = _crystal_at(layout, origin.x + x, origin.y + y)
 	_place_deposits(layout, data, origin)
 	return data
+
+
+## Decorazioni di gen_version 4: i moduli comandano sulle celle che hanno forzato (solo la
+## loro decorazione, se valida); altrove vale il tema (`DecorPainter`). Un oggetto di scena
+## o un cristallo vale solo con la parete a nord solida; le decalcomanie su ogni cella aperta.
+static func _decorate_identity(
+	layout: WorldLayout,
+	data: ChunkData,
+	halo: PackedByteArray,
+	overlay: PackedByteArray,
+	module_decor: PackedByteArray,
+	origin: Vector2i
+) -> void:
+	var size: int = WorldParams.CHUNK_SIZE
+	var side: int = size + 2 * HALO
+	for y: int in size:
+		for x: int in size:
+			var h_index: int = (y + HALO) * side + (x + HALO)
+			if halo[h_index] != Terrain.OPEN:
+				continue
+			var north_solid: bool = Terrain.is_solid(halo[h_index - side])
+			var forced: int = 0 if overlay.is_empty() else overlay[h_index] & ModuleStamper.OP_MASK
+			var code: int = ChunkData.DECOR_NONE
+			if forced != ModuleDef.OP_KEEP:
+				code = DecorPainter.valid_code(module_decor[h_index], north_solid)
+			else:
+				code = DecorPainter.decor_at(layout, origin.x + x, origin.y + y, north_solid)
+			data.decor[y * size + x] = code
 
 
 ## Giacimenti di materiale (B-07, provvisorio): ogni regione di `DEPOSIT_REGION` celle può
@@ -116,7 +160,11 @@ static func _fill_deposit(
 
 
 ## Terreno della finestra (chunk + cornice) prima delle gallerie: roccia, caverne, camere, confine.
-static func _base_halo(layout: WorldLayout, origin: Vector2i, side: int) -> PackedByteArray:
+## Con `overlay` non vuoto (moduli, una cella per cella della finestra) le celle forzate a
+## roccia o ad aperto prevalgono sul rumore; la camera di partenza resta sempre aperta.
+static func _base_halo(
+	layout: WorldLayout, origin: Vector2i, side: int, overlay: PackedByteArray
+) -> PackedByteArray:
 	var seed_value: int = layout.world_seed
 	var x0: int = origin.x - HALO
 	var y0: int = origin.y - HALO
@@ -134,6 +182,7 @@ static func _base_halo(layout: WorldLayout, origin: Vector2i, side: int) -> Pack
 	)
 	var section: Vector2i = WorldParams.SECTION_CELLS
 	var ring: int = WorldParams.BEDROCK_RING
+	var near: PackedInt32Array = _chambers_near(layout, x0, y0, side)
 	var halo: PackedByteArray = PackedByteArray()
 	halo.resize(side * side)
 	for row: int in side:
@@ -144,14 +193,27 @@ static func _base_halo(layout: WorldLayout, origin: Vector2i, side: int) -> Pack
 			if x < ring or y < ring or x >= section.x - ring or y >= section.y - ring:
 				halo[index] = Terrain.BEDROCK
 				continue
-			if _in_chamber(layout, x, y, chamber_noise[index]):
+			var score: int = (hard[index] * 3 + y * 255 / section.y) / 4
+			var forced: int = 0 if overlay.is_empty() else overlay[index] & ModuleStamper.OP_MASK
+			if forced == ModuleDef.OP_OPEN:
+				halo[index] = Terrain.OPEN
+			elif forced == ModuleDef.OP_ROCK and not _in_start_chamber(layout, x, y):
+				halo[index] = _rock_for_score(score)
+			elif _in_chamber(layout, near, x, y, chamber_noise[index]):
 				halo[index] = Terrain.OPEN
 			elif (large[index] * 5 + small[index] * 3) / 8 > CAVE_THRESHOLD:
 				halo[index] = Terrain.OPEN
 			else:
-				var score: int = (hard[index] * 3 + y * 255 / section.y) / 4
 				halo[index] = _rock_for_score(score)
 	return halo
+
+
+## True se la cella sta nel disco esatto della camera di partenza (waypoint 0).
+static func _in_start_chamber(layout: WorldLayout, x: int, y: int) -> bool:
+	var dx: int = x - layout.waypoints[0].x
+	var dy: int = y - layout.waypoints[0].y
+	var radius: int = layout.chamber_radius[0]
+	return dx * dx + dy * dy <= radius * radius
 
 
 static func _rock_for_score(score: int) -> int:
@@ -164,8 +226,25 @@ static func _rock_for_score(score: int) -> int:
 	return Terrain.ROCK_H4
 
 
-static func _in_chamber(layout: WorldLayout, x: int, y: int, noise: int) -> bool:
+## Indici delle camere che possono toccare la finestra (angolo `x0, y0`, lato `side`): le
+## altre non cambiano mai `_in_chamber` (la loro distanza supera sempre la portata).
+static func _chambers_near(layout: WorldLayout, x0: int, y0: int, side: int) -> PackedInt32Array:
+	var near: PackedInt32Array = PackedInt32Array()
 	for k: int in layout.waypoints.size():
+		var reach: int = layout.chamber_radius[k] + 3
+		var w: Vector2i = layout.waypoints[k]
+		if w.x + reach < x0 or w.x - reach >= x0 + side:
+			continue
+		if w.y + reach < y0 or w.y - reach >= y0 + side:
+			continue
+		near.append(k)
+	return near
+
+
+static func _in_chamber(
+	layout: WorldLayout, near: PackedInt32Array, x: int, y: int, noise: int
+) -> bool:
+	for k: int in near:
 		var dx: int = x - layout.waypoints[k].x
 		var dy: int = y - layout.waypoints[k].y
 		var dist2: int = dx * dx + dy * dy
@@ -235,7 +314,13 @@ static func _open_cell(halo: PackedByteArray, low: Vector2i, side: int, x: int, 
 
 ## Decorazione di una cella aperta addossata a una parete a nord (0 = nessuna).
 static func _crystal_at(layout: WorldLayout, x: int, y: int) -> int:
-	var permille: int = CRYSTAL_BASE_PERMILLE
+	return crystal_at(layout, x, y, CRYSTAL_BASE_PERMILLE)
+
+
+## Come `_crystal_at` con probabilità di base `base_permille` (per mille) fuori dalle
+## camere a cristalli: i temi di gen_version 4 la cambiano (`DecorPainter`).
+static func crystal_at(layout: WorldLayout, x: int, y: int, base_permille: int) -> int:
+	var permille: int = base_permille
 	for k: int in layout.waypoints.size():
 		if layout.crystal_chamber[k] == 0:
 			continue

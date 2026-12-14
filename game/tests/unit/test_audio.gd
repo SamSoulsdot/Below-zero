@@ -1,4 +1,16 @@
+# gdlint: disable=max-public-methods
 extends TestCase
+
+const NEW_IDS: Array[StringName] = [
+	&"ladder",
+	&"land",
+	&"whoosh",
+	&"shaft_scrape",
+	&"creature_scrape",
+	&"creature_breath",
+	&"ambience_upper",
+	&"ambience_lower",
+]
 ## Audio segnaposto: sintesi deterministica, bus, limitatore (logica, non riproduzione).
 
 
@@ -19,7 +31,9 @@ func test_every_effect_is_valid() -> void:
 		assert_false(stream.stereo, str(id))
 		assert_true(stream.data.size() > 0, "dati vuoti: %s" % id)
 		var seconds: float = float(stream.data.size() / 2) / SfxSynth.MIX_RATE
-		assert_true(seconds >= 0.05 and seconds <= 2.0, "durata %s: %f" % [id, seconds])
+		var max_seconds: float = 4.0 if SfxSynth.is_loop(id) else 2.0
+		assert_true(seconds >= 0.05 and seconds <= max_seconds, "durata %s: %f" % [id, seconds])
+		print("[audio] %s: durata %.3f s" % [id, seconds])
 
 
 func test_peak_is_limited_and_reached() -> void:
@@ -29,11 +43,19 @@ func test_peak_is_limited_and_reached() -> void:
 		for value: int in _samples(SfxSynth.build(id)):
 			peak = maxi(peak, absi(value))
 		assert_true(peak <= limit, "oltre il limite: %s (%d)" % [id, peak])
-		assert_true(peak > limit / 4, "troppo debole: %s (%d)" % [id, peak])
+		# Mai oltre il dichiarato; i nuovi effetti lo raggiungono entro il 10% (i fade lo
+		# tagliano al piu' di poco), gli esistenti restano sopra un quarto del limite.
+		var declared: float = minf(SfxSynth.peak_of(id), SfxSynth.PEAK_LIMIT) * 32767.0
+		assert_true(float(peak) <= declared + 1.0, "picco oltre il dichiarato %s: %d" % [id, peak])
+		var lower_bound: float = declared * 0.9 if NEW_IDS.has(id) else float(limit) / 4.0
+		assert_true(float(peak) >= lower_bound, "picco %s: %d" % [id, peak])
+		print("[audio] %s: picco %.3f" % [id, float(peak) / 32767.0])
 
 
 func test_fades_avoid_clicks() -> void:
 	for id: StringName in SfxSynth.ALL_IDS:
+		if SfxSynth.is_loop(id):
+			continue
 		var s: PackedInt32Array = _samples(SfxSynth.build(id))
 		assert_eq(s[0], 0, "inizio non nullo: %s" % id)
 		assert_eq(s[s.size() - 1], 0, "fine non nulla: %s" % id)
@@ -133,7 +155,7 @@ func test_total_generation_time() -> void:
 		SfxSynth.build(id)
 	var elapsed: int = Time.get_ticks_msec() - start
 	print("[audio] generazione totale: %d ms" % elapsed)
-	assert_true(elapsed < 300, "generazione troppo lenta: %d ms" % elapsed)
+	assert_true(elapsed < 800, "generazione troppo lenta: %d ms" % elapsed)
 
 
 func test_warm_up_caches_every_effect() -> void:
@@ -203,7 +225,125 @@ func test_no_clicks_between_consecutive_samples() -> void:
 		var worst: int = 0
 		for i: int in range(1, s.size()):
 			worst = maxi(worst, absi(s[i] - s[i - 1]))
+		if SfxSynth.is_loop(id):
+			# Giunzione del loop: ultimo -> primo campione.
+			worst = maxi(worst, absi(s[0] - s[s.size() - 1]))
 		var ratio: float = float(worst) / 32767.0
 		print("[audio] salto max %s: %.3f" % [id, ratio])
 		var limit: float = 0.6 if noisy.has(id) else 0.35
 		assert_true(ratio <= limit, "salto %s: %.3f" % [id, ratio])
+
+
+func test_new_effects_exist_and_loops_are_looped() -> void:
+	var ids: Array[StringName] = [
+		&"ladder", &"land", &"whoosh", &"shaft_scrape", &"creature_scrape", &"creature_breath"
+	]
+	for id: StringName in ids:
+		assert_true(SfxSynth.has_effect(id), str(id))
+		assert_false(SfxSynth.is_loop(id), str(id))
+		assert_eq(SfxSynth.build(id).loop_mode, AudioStreamWAV.LOOP_DISABLED, str(id))
+	for id: StringName in [&"ambience_upper", &"ambience_lower"]:
+		var stream: AudioStreamWAV = SfxSynth.build(id)
+		assert_true(SfxSynth.is_loop(id), str(id))
+		assert_eq(stream.loop_mode, AudioStreamWAV.LOOP_FORWARD, str(id))
+		assert_eq(stream.loop_begin, 0)
+		assert_eq(stream.loop_end, stream.data.size() / 2)
+		assert_true(SfxSynth.peak_of(id) <= 0.15, "bed molto basso: %s" % id)
+
+
+func test_raw_samples_are_finite() -> void:
+	var bad: int = 0
+	for id: StringName in SfxSynth.ALL_IDS:
+		for value: float in SfxSynth.render(id):
+			if is_nan(value) or is_inf(value):
+				bad += 1
+	assert_eq(bad, 0, "campioni non finiti")
+
+
+func test_ambience_loop_seam_is_continuous_and_beds_differ() -> void:
+	var upper: PackedInt32Array = _samples(SfxSynth.build(SfxSynth.AMBIENCE_UPPER))
+	var lower: PackedInt32Array = _samples(SfxSynth.build(SfxSynth.AMBIENCE_LOWER))
+	for s: PackedInt32Array in [upper, lower]:
+		var seam: int = absi(s[0] - s[s.size() - 1])
+		var worst: int = 0
+		for i: int in range(1, s.size()):
+			worst = maxi(worst, absi(s[i] - s[i - 1]))
+		print("[audio] giunzione: %d, salto massimo interno: %d" % [seam, worst])
+		assert_true(seam <= worst * 2 + 8, "clic alla giunzione: %d vs %d" % [seam, worst])
+		assert_true(float(seam) / 32767.0 < 0.01, "giunzione %d" % seam)
+	assert_true(upper != lower, "bed distinti")
+	# Il bed inferiore e' piu' scuro: energia di variazione tra campioni minore.
+	var rough_up: int = 0
+	var rough_low: int = 0
+	for i: int in range(1, upper.size()):
+		rough_up += absi(upper[i] - upper[i - 1])
+		rough_low += absi(lower[i] - lower[i - 1])
+	assert_true(rough_low < rough_up, "inferiore piu' sordo")
+
+
+func test_cue_limiter_and_allowed_ids() -> void:
+	var director: AudioDirector = AudioDirector.new()
+	assert_false(director.play_cue(&"step", Vector2.ZERO), "cue non ammesso")
+	assert_false(director.play_cue(&"ambience_upper", Vector2.ZERO), "bed non e' un cue")
+	assert_false(director.play_cue(&"inesistente", Vector2.ZERO))
+	for cue: StringName in AudioDirector.CUES:
+		assert_true(director.allow_at(cue, 1000))
+		assert_false(director.allow_at(cue, 1700), "meno di 0,8 s: %s" % cue)
+		assert_true(director.allow_at(cue, 1800), "0,8 s trascorsi: %s" % cue)
+	director.free()
+
+
+func test_play_cue_is_positional_with_attenuation() -> void:
+	var director: AudioDirector = AudioDirector.new()
+	tree.root.add_child(director)
+	await tree.process_frame
+	assert_true(director.play_cue(SfxSynth.CREATURE_SCRAPE, Vector2(300, -40)))
+	assert_false(director.play_cue(SfxSynth.CREATURE_SCRAPE, Vector2(300, -40)), "limitatore")
+	var stream: AudioStream = director.get_stream(SfxSynth.CREATURE_SCRAPE)
+	var found: AudioStreamPlayer2D = null
+	for child: Node in director.get_children():
+		var p2: AudioStreamPlayer2D = child as AudioStreamPlayer2D
+		if p2 != null and p2.playing and p2.stream == stream:
+			found = p2
+	assert_true(found != null, "player posizionale attivo")
+	assert_almost_eq(found.max_distance, 520.0, 0.001)
+	assert_almost_eq(found.attenuation, 1.6, 0.001)
+	assert_almost_eq(found.panning_strength, 1.0, 0.001)
+	assert_eq(found.global_position, Vector2(300, -40))
+	assert_eq(found.bus, AudioDirector.BUS_SFX)
+	# Un effetto non-cue riporta i valori predefiniti sul player riusato.
+	assert_true(director.play(SfxSynth.PICKUP, Vector2(1, 1)))
+	tree.root.remove_child(director)
+	director.free()
+
+
+func test_reduced_effects_attenuates_new_aggressive_but_not_ambience() -> void:
+	var director: AudioDirector = AudioDirector.new()
+	director.reduced_effects = true
+	for id: StringName in [SfxSynth.WHOOSH, SfxSynth.CREATURE_SCRAPE, SfxSynth.CREATURE_BREATH]:
+		assert_eq(director.gain_for(id), AudioDirector.REDUCED_GAIN, str(id))
+	for id: StringName in [SfxSynth.AMBIENCE_UPPER, SfxSynth.AMBIENCE_LOWER, SfxSynth.SHAFT_SCRAPE]:
+		assert_eq(director.gain_for(id), 1.0, str(id))
+	director.free()
+
+
+func test_set_ambience_is_idempotent_and_crossfades() -> void:
+	var director: AudioDirector = AudioDirector.new()
+	director.set_ambience(1)
+	assert_eq(director.ambience_level(), 1, "memorizzato prima di _ready")
+	tree.root.add_child(director)
+	await tree.process_frame
+	assert_true(director.is_ambience_playing(1), "bed inferiore avviato da _ready")
+	assert_false(director.is_ambience_playing(0))
+	director.set_ambience(1)
+	director.set_ambience(0)
+	assert_eq(director.ambience_level(), 0)
+	assert_true(director.is_ambience_playing(0))
+	assert_true(director.is_ambience_playing(1), "ancora in dissolvenza")
+	await tree.create_timer(AudioDirector.AMBIENCE_FADE_S + 0.3).timeout
+	assert_true(director.is_ambience_playing(0))
+	assert_false(director.is_ambience_playing(1), "spento a fine dissolvenza")
+	assert_almost_eq(director._ambience_players[0].volume_db, 0.0, 0.5)
+	assert_eq(director._ambience_players[0].bus, AudioDirector.BUS_AMBIENCE)
+	tree.root.remove_child(director)
+	director.free()

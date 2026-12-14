@@ -30,6 +30,8 @@ var hud_scale: float = 1.0
 
 var _icons: Texture2D
 var _support: Texture2D
+var _level_shown: int = -1
+var _level_text: String = ""
 
 
 func _ready() -> void:
@@ -103,6 +105,7 @@ func _draw() -> void:
 		1.0 / 1.25
 	)
 	_draw_supports(Vector2(margin, row), unit)
+	_draw_level_indicator(Vector2(margin + unit * 3.0, row), unit)
 	_draw_action_context(unit)
 	_draw_backpack_arrow(unit)
 	_draw_sound_indicator(unit)
@@ -161,6 +164,26 @@ func _draw_supports(origin: Vector2, unit: float) -> void:
 		"x%d" % count,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1.0,
+		int(unit * 0.55),
+		COLOR_TEXT
+	)
+
+
+## Indicatore del livello corrente («L1», «L2»): riquadro con numero accanto ai puntelli.
+func _draw_level_indicator(origin: Vector2, unit: float) -> void:
+	var level: int = world.model.level
+	if level != _level_shown:
+		_level_shown = level
+		_level_text = tr(&"ui.hud.level").format({"n": level + 1})
+	var box: Rect2 = Rect2(origin + Vector2(0.0, unit * 0.02), Vector2(unit * 1.25, unit * 0.78))
+	draw_rect(box, COLOR_BACK, true)
+	draw_rect(box, Color(COLOR_WEIGHT.r, COLOR_WEIGHT.g, COLOR_WEIGHT.b, 0.9), false, 2.0)
+	draw_string(
+		ThemeDB.fallback_font,
+		box.position + Vector2(unit * 0.12, unit * 0.58),
+		_level_text,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		box.size.x - unit * 0.24,
 		int(unit * 0.55),
 		COLOR_TEXT
 	)

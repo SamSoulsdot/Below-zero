@@ -17,6 +17,7 @@ const INSET_SOUTH: float = 6.0
 
 const DEBRIS_PATH: String = "res://assets/art/debris.png"
 const DEPOSITS_PATH: String = "res://assets/art/deposits.png"
+const DECALS_PATH: String = "res://assets/art/floor_decals.png"
 ## Indici delle sorgenti nel TileSet delle pareti/pavimenti.
 const SOURCE_CAVE: int = 0
 const SOURCE_DEBRIS: int = 1
@@ -24,6 +25,7 @@ const SOURCE_DEBRIS: int = 1
 static var _cached: TileSet = null
 static var _deposit_cached: TileSet = null
 static var _crack_cached: TileSet = null
+static var _decal_cached: TileSet = null
 
 
 ## TileSet condiviso (creato alla prima richiesta).
@@ -75,6 +77,13 @@ static func get_crack_tileset() -> TileSet:
 	if _crack_cached == null:
 		_crack_cached = _overlay_tileset(OverlayTextures.fragile_cracks(), Vector2i(4, 1))
 	return _crack_cached
+
+
+## TileSet delle decalcomanie del pavimento (`floor_decals.png`, 6×1, nessun occlusore).
+static func get_decal_tileset() -> TileSet:
+	if _decal_cached == null:
+		_decal_cached = _overlay_tileset(load(DECALS_PATH) as Texture2D, Vector2i(6, 1))
+	return _decal_cached
 
 
 static func _overlay_tileset(texture: Texture2D, grid: Vector2i) -> TileSet:

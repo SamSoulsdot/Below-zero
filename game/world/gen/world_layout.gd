@@ -11,7 +11,9 @@ extends RefCounted
 ## invariato); `WorldLayout.from_plan(plan, livello)` costruisce il layout di un livello
 ## dal `WorldPlan` (gen_version 3): nodi come camere, archi `gallery` come gallerie,
 ## nodo `shaft_head` come pozzo. In entrambi i casi `world_seed` è il seed del RUMORE
-## del livello. Solo geometria: nessun contenuto narrativo.
+## del livello. Con gen_version 4 il layout porta anche i moduli ambientali (`modules`),
+## i temi di nodi e gallerie e due mappe a risoluzione di cella (`theme_map`, `track_map`).
+## Solo geometria e ambiente fisico: nessun contenuto narrativo.
 
 const CHAMBER_RADIUS_MIN: int = 5
 const CHAMBER_RADIUS_SPREAD: int = 4
@@ -31,6 +33,10 @@ const SHAFT_OPEN_RADIUS: int = 3
 const GALLERY_TAPER: int = 8
 ## Primo flusso di ondulazione delle gallerie del piano (uno per arco del livello).
 const PLAN_STREAM_BASE: int = 300
+## Margine (celle) oltre il raggio di un nodo entro cui vale il tema del nodo (gen 4).
+const NODE_THEME_MARGIN: int = 3
+## Gallerie più corte (dischi) di così non hanno rotaie (gen 4).
+const RAILS_MIN_DISCS: int = 12
 
 var world_seed: int
 var waypoints: Array[Vector2i] = []
@@ -44,6 +50,23 @@ var spawn_cell: Vector2i
 var level: int = 0
 ## Cella centrale del pozzo (stessa (x, y) su tutti i livelli), `NO_SHAFT` se assente.
 var shaft_cell: Vector2i = NO_SHAFT
+## Versione di generazione con cui è stato costruito il layout (2, 3 o 4).
+var gen_version: int = WorldParams.LEGACY_GEN_VERSION
+## Id del nodo del piano per ogni waypoint (vuoto per il layout legacy).
+var node_ids: PackedInt32Array = PackedInt32Array()
+## Estremi (id dei nodi) di ogni galleria, a coppie, e intervalli dei suoi dischi in
+## `corridor_discs`, a coppie (primo disco, numero di dischi).
+var gallery_nodes: PackedInt32Array = PackedInt32Array()
+var gallery_spans: PackedInt32Array = PackedInt32Array()
+## Solo gen 4: tema (`AreaTheme`) di ogni waypoint e di ogni galleria.
+var node_themes: PackedByteArray = PackedByteArray()
+var gallery_themes: PackedByteArray = PackedByteArray()
+## Solo gen 4: moduli ambientali collocati sul livello.
+var modules: Array[ModulePlacement] = []
+## Solo gen 4: tema di ogni cella della sezione (riga per riga); `FRACTURE` sulle zone fragili.
+var theme_map: PackedByteArray = PackedByteArray()
+## Solo gen 4: decalcomania di tracciato (rotaie) di ogni cella della sezione, 0 se nessuna.
+var track_map: PackedByteArray = PackedByteArray()
 
 
 ## Con `legacy = true` costruisce il layout di gen_version 2 (comportamento invariato);
@@ -61,9 +84,12 @@ func _init(seed_value: int, legacy: bool = true) -> void:
 		_add_corridor(waypoints[link.x], waypoints[link.y], 200 + i)
 
 
-## Costruisce il layout del livello `level` dal piano (gen_version 3). Restituisce `null`
-## se il piano non ha nodi su quel livello. Il rumore usa `WorldParams.level_noise_seed`.
-static func from_plan(plan: WorldPlan, level: int) -> WorldLayout:
+## Costruisce il layout del livello `level` dal piano (gen_version 3 o 4). Restituisce
+## `null` se il piano non ha nodi su quel livello. Il rumore usa `WorldParams.level_noise_seed`.
+## Con `gen >= 4` aggiunge moduli, temi e mappe d'identità (`_build_identity`).
+static func from_plan(
+	plan: WorldPlan, level: int, gen: int = WorldParams.PLAN_GEN_VERSION
+) -> WorldLayout:
 	var nodes: Array[PlanNode] = plan.nodes_of_level(level)
 	if nodes.is_empty():
 		push_error("WorldLayout.from_plan: nessun nodo sul livello %d" % level)
@@ -72,13 +98,29 @@ static func from_plan(plan: WorldPlan, level: int) -> WorldLayout:
 		WorldParams.level_noise_seed(plan.world_seed, level), false
 	)
 	layout.level = level
+	layout.gen_version = gen
 	layout._build_from_nodes(plan, nodes)
+	if WorldParams.uses_modules(gen):
+		layout._build_identity(plan)
 	return layout
 
 
 ## True se il livello ha un pozzo.
 func has_shaft() -> bool:
 	return shaft_cell != NO_SHAFT
+
+
+## True se il layout è di gen_version 4 (moduli, temi e oggetti di scena).
+func has_identity() -> bool:
+	return WorldParams.uses_modules(gen_version)
+
+
+## Tema (`AreaTheme`) della cella (`NATURAL` fuori dalla sezione o in gen < 4).
+func theme_at(cell: Vector2i) -> int:
+	var size: Vector2i = WorldParams.SECTION_CELLS
+	if theme_map.is_empty() or cell.x < 0 or cell.y < 0 or cell.x >= size.x or cell.y >= size.y:
+		return AreaTheme.NATURAL
+	return theme_map[cell.y * size.x + cell.x]
 
 
 ## Raggio della camera `k`, in celle.
@@ -105,6 +147,7 @@ func _build_from_nodes(plan: WorldPlan, nodes: Array[PlanNode]) -> void:
 	var ordinary: int = 0
 	for node: PlanNode in ordered:
 		index_of[node.id] = waypoints.size()
+		node_ids.append(node.id)
 		waypoints.append(node.pos)
 		chamber_radius.append(node.radius)
 		var crystal: int = 0
@@ -124,6 +167,9 @@ func _build_from_nodes(plan: WorldPlan, nodes: Array[PlanNode]) -> void:
 		if not index_of.has(edge.a) or not index_of.has(edge.b):
 			continue
 		var radius: int = maxi(CORRIDOR_RADIUS, edge.width / 2)
+		gallery_nodes.append(edge.a)
+		gallery_nodes.append(edge.b)
+		gallery_spans.append(corridor_discs.size() / 3)
 		_add_corridor(
 			waypoints[index_of[edge.a]],
 			waypoints[index_of[edge.b]],
@@ -131,7 +177,13 @@ func _build_from_nodes(plan: WorldPlan, nodes: Array[PlanNode]) -> void:
 			radius,
 			GALLERY_TAPER
 		)
+		gallery_spans.append(corridor_discs.size() / 3 - gallery_spans[gallery_spans.size() - 1])
 		gallery_index += 1
+
+
+## Identità visiva del livello (gen_version 4): vedi `LevelIdentity`.
+func _build_identity(plan: WorldPlan) -> void:
+	LevelIdentity.build(self, plan)
 
 
 func _build_waypoints() -> void:

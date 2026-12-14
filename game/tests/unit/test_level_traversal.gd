@@ -276,3 +276,30 @@ func test_holding_the_action_travels_once_until_released() -> void:
 	assert_true(_hold_action_until_level_change(_world), "dopo il rilascio si risale")
 	assert_eq(_world.level_changes, 2)
 	assert_eq(_world.model.level, 0)
+
+
+## Animazione del pozzo (ciclo 3): la figura scende, lo schermo si oscura, si cambia livello
+## a schermo nero e si arriva con i comandi restituiti in meno di un secondo.
+func test_shaft_animation_runs_out_commits_in_the_dark_and_hands_back_control() -> void:
+	await _boot()
+	assert_true(_walk_to(_world, _world.model.shaft_cell()))
+	assert_true(_world.begin_shaft_travel())
+	assert_false(_world.begin_shaft_travel(), "una sola animazione alla volta")
+	assert_true(_world.is_traveling())
+	assert_true(_world.player.frozen, "figura ferma durante la discesa")
+	var dark_when_switched: float = -1.0
+	var elapsed: float = 0.0
+	while _world.is_traveling() and elapsed < 2.0:
+		var before: int = _world.model.level
+		_tick(_world)
+		elapsed += DT
+		if before != _world.model.level and dark_when_switched < 0.0:
+			dark_when_switched = _world.fade
+	assert_false(_world.is_traveling(), "animazione conclusa")
+	assert_true(elapsed < WorldRoot.SHAFT_OUT_S + WorldRoot.SHAFT_IN_S + 0.2, "breve (< 1 s)")
+	assert_eq(_world.model.level, 1, "sceso al livello 1")
+	assert_true(dark_when_switched > 0.9, "il cambio avviene a schermo quasi nero")
+	assert_false(_world.player.frozen, "comandi restituiti")
+	assert_eq(_world.fade, 0.0, "schermo di nuovo chiaro")
+	assert_eq(_world.level_changes, 1)
+	assert_true(_world.player.center().distance_to(_world.model.shaft_position()) < 48.0)

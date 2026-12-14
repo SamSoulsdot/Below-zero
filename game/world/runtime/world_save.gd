@@ -7,13 +7,16 @@ extends RefCounted
 ## il caricamento ricade su `path.bak`. Nessuna dipendenza da nodi o dalla rete.
 
 const MAGIC: String = "BZW1"
-## Formato corrente (multi-livello, gen 3).
+## Formato corrente (multi-livello, gen 3 e 4).
 const FORMAT_VERSION: int = 3
 ## Formato a un livello (gen 2), ancora leggibile e scrivibile da `save`.
 const LEGACY_FORMAT_VERSION: int = 2
-## Generatori: 2 = mondo a un livello, 3 = mondo a due livelli dal WorldPlan.
+## Generatori: 2 = mondo a un livello, 3 = due livelli dal WorldPlan, 4 = come il 3 con
+## moduli autoriali, temi e oggetti di scena. Per il salvataggio 3 e 4 sono identici
+## (piano congelato + livelli): cambia solo il generatore dei chunk.
 const GEN_LEGACY: int = 2
 const GEN_LEVELS: int = 3
+const GEN_MODULES: int = 4
 const CHECKSUM_BYTES: int = 32
 const PREV_SUFFIX: String = ".prev"
 ## Numero massimo di archivi di spedizioni precedenti (mai sovrascritti).
@@ -63,11 +66,12 @@ static func save_levels(
 	player_position: Vector2,
 	state: PlayerState = null,
 	creature_state: Dictionary = {},
+	map_state: Array = [],
 ) -> Error:
 	var expected: int = _expected_levels(gen_version)
 	if expected == 0 or stores.size() != expected or level < 0 or level >= expected:
 		return ERR_INVALID_PARAMETER
-	if gen_version == GEN_LEVELS and plan == null:
+	if _has_plan(gen_version) and plan == null:
 		return ERR_INVALID_PARAMETER
 	var snapshot: PlayerState = state if state != null else PlayerState.new()
 	var level_list: Array = []
@@ -79,7 +83,7 @@ static func save_levels(
 		"gen_version": gen_version,
 		"seed": world_seed,
 		"level": level,
-		"plan": plan.to_dict() if plan != null and gen_version == GEN_LEVELS else {},
+		"plan": plan.to_dict() if plan != null and _has_plan(gen_version) else {},
 		"levels": level_list,
 		"player": player_position,
 		"stats": snapshot.stats.to_dict(),
@@ -87,15 +91,19 @@ static func save_levels(
 		"backpacks": snapshot.backpacks.to_packed(true),
 		"supports": snapshot.supports,
 		"creature": creature_state,
+		# Facoltativo: memoria della mappa per livello (assente nei salvataggi precedenti).
+		"map": map_state,
 	}
 	return _write_atomic(path, payload)
 
 
 ## Legge il salvataggio. Restituisce `{ok, source, seed, gen_version, plan, level, levels,
-## delta, player, state, creature}` (`plan` è `null` in gen 2; `levels` ha un DeltaStore per
-## livello; `delta` è `levels[0]`; `creature` è `{}` se assente o non valido: non invalida
-## il mondo) oppure `{ok: false, reason}` con `reason` = `missing` (nessun file), `version`
-## (formato o `gen_version` non supportati) o `corrupt`. Ordine: principale, temporaneo
+## delta, player, state, creature, map}` (`map` è l'array grezzo della memoria della mappa,
+## `[]` se assente o di forma errata: lo valida `MapMemory.from_packed`; `plan` è `null` in
+## gen 2; `levels` ha un DeltaStore per livello; `delta` è `levels[0]`; `creature` è `{}` se
+## assente o non valido: non invalida il mondo) oppure `{ok: false, reason}` con `reason` =
+## `missing` (nessun file), `version` (formato o `gen_version` non supportati) o `corrupt`.
+## Ordine: principale, temporaneo
 ## completo e valido (interruzione tra rotazione e rinomina), backup.
 static func load_world(path: String) -> Dictionary:
 	var reason: String = "missing"
@@ -215,9 +223,25 @@ static func _write_atomic(path: String, payload: Dictionary) -> Error:
 static func _expected_levels(gen_version: int) -> int:
 	if gen_version == GEN_LEGACY:
 		return 1
-	if gen_version == GEN_LEVELS:
+	if _has_plan(gen_version):
 		return 2
 	return 0
+
+
+## True per le generazioni costruite dal WorldPlan (3 e 4): il piano si salva congelato.
+static func _has_plan(gen_version: int) -> bool:
+	return gen_version == GEN_LEVELS or gen_version == GEN_MODULES
+
+
+## Memoria della mappa: solo un array con una voce `PackedByteArray` per livello; altrimenti
+## `[]` (la mappa riparte vuota, il mondo non viene scartato).
+static func _clean_map(raw: Variant, level_count: int) -> Array:
+	if not raw is Array or (raw as Array).size() != level_count:
+		return []
+	for entry: Variant in raw:
+		if not entry is PackedByteArray:
+			return []
+	return raw
 
 
 static func _read(path: String) -> Dictionary:
@@ -260,7 +284,7 @@ static func _header_error(payload: Dictionary) -> String:
 		return "version"
 	var supported: bool = (
 		(format == LEGACY_FORMAT_VERSION and gen == GEN_LEGACY)
-		or (format == FORMAT_VERSION and (gen == GEN_LEGACY or gen == GEN_LEVELS))
+		or (format == FORMAT_VERSION and (gen == GEN_LEGACY or _has_plan(gen)))
 	)
 	if not supported:
 		return "version"
@@ -290,7 +314,7 @@ static func _build_levels(payload: Dictionary, gen: int) -> Dictionary:
 		return corrupt
 	var plan_data: Dictionary = raw_plan
 	var plan: WorldPlan = null
-	if gen == GEN_LEVELS:
+	if _has_plan(gen):
 		plan = WorldPlan.from_dict(plan_data)
 		if plan == null or plan.world_seed != payload["seed"]:
 			return corrupt
@@ -341,6 +365,7 @@ static func _result(
 ) -> Dictionary:
 	# La creatura non è essenziale: un valore non valido non scarta il mondo del giocatore.
 	var creature: Variant = payload.get("creature", {})
+	var map_raw: Variant = payload.get("map", [])
 	return {
 		"ok": true,
 		"seed": payload["seed"],
@@ -352,6 +377,7 @@ static func _result(
 		"player": payload["player"],
 		"state": state,
 		"creature": creature if creature is Dictionary else {},
+		"map": _clean_map(map_raw, stores.size()),
 	}
 
 

@@ -19,6 +19,8 @@ const VOLUME_KEYS: Array[StringName] = [
 
 var settings: GameSettings = GameSettings.new()
 var save_path: String = ""
+## Se true il pulsante non risponde (la mappa a schermo intero è aperta).
+var blocked: bool = false
 
 var _button_rect: Rect2 = Rect2()
 var _box: PanelContainer
@@ -28,6 +30,8 @@ var _scale_label: Label
 var _volume_sliders: Array[HSlider] = []
 var _volume_labels: Array[Label] = []
 var _new_expedition: Button
+var _seed_label: Label
+var _expedition_seed: int = ExpeditionSeed.AUTO
 var _confirming: bool = false
 
 
@@ -93,6 +97,8 @@ func _build() -> void:
 		slider.value_changed.connect(_on_volume_changed)
 		column.add_child(slider)
 		_volume_sliders.append(slider)
+	_seed_label = Label.new()
+	column.add_child(_seed_label)
 	_new_expedition = Button.new()
 	_new_expedition.custom_minimum_size = Vector2(0.0, 56.0)
 	_new_expedition.pressed.connect(_on_new_expedition_pressed)
@@ -106,7 +112,14 @@ func _build() -> void:
 	add_child(_box)
 	_update_scale_label()
 	_update_volume_labels()
+	_update_seed_label()
 	_set_confirming(false)
+
+
+## Mostra il seed della spedizione in corso (riproducibile: stesso seed, stesso mondo).
+func set_expedition_seed(world_seed: int) -> void:
+	_expedition_seed = world_seed
+	_update_seed_label()
 
 
 func _fit() -> void:
@@ -125,7 +138,7 @@ func _input(event: InputEvent) -> void:
 		point = (event as InputEventScreenTouch).position
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		point = (event as InputEventMouseButton).position
-	if point.x >= 0.0 and _button_rect.has_point(point):
+	if point.x >= 0.0 and not blocked and _button_rect.has_point(point):
 		toggle()
 		get_viewport().set_input_as_handled()
 
@@ -169,6 +182,15 @@ func _update_volume_labels() -> void:
 	]
 	for i: int in VOLUME_KEYS.size():
 		_volume_labels[i].text = "%s %d%%" % [tr(VOLUME_KEYS[i]), roundi(values[i] * 100.0)]
+
+
+func _update_seed_label() -> void:
+	if _seed_label == null:
+		return
+	var shown: String = (
+		"-" if _expedition_seed == ExpeditionSeed.AUTO else ExpeditionSeed.format(_expedition_seed)
+	)
+	_seed_label.text = "%s %s" % [tr(&"ui.settings.expedition_seed"), shown]
 
 
 func _on_new_expedition_pressed() -> void:

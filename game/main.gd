@@ -20,6 +20,8 @@ var world_root: WorldRoot
 var touch_controls: TouchControls
 var hud: Hud
 var settings_panel: SettingsPanel
+var map_button: MapButton
+var map_view: MapView
 var settings: GameSettings = GameSettings.new()
 
 @onready var _container: SubViewportContainer = $WorldViewportContainer
@@ -29,16 +31,25 @@ var settings: GameSettings = GameSettings.new()
 
 func _ready() -> void:
 	var ephemeral: bool = DisplayServer.get_name() == "headless"
-	var seed_value: int = WorldParams.DEFAULT_SEED
+	var seed_value: int = ExpeditionSeed.AUTO
 	for arg: String in OS.get_cmdline_user_args():
 		if arg == "--ephemeral":
 			ephemeral = true
 		elif arg.begins_with("--seed="):
-			seed_value = arg.trim_prefix("--seed=").to_int()
+			var text: String = arg.trim_prefix("--seed=")
+			seed_value = ExpeditionSeed.parse(text) if text.contains("-") else text.to_int()
+	# Le prove automatiche (senza salvataggio) usano il seed predefinito, riproducibile;
+	# il gioco normale carica il seed del salvataggio o ne sceglie uno nuovo.
+	if ephemeral and seed_value == ExpeditionSeed.AUTO:
+		seed_value = WorldParams.DEFAULT_SEED
+	var avoid: Array[int] = []
+	var previous: int = ExpeditionSeed.take_pending_avoid()
+	if previous != ExpeditionSeed.AUTO:
+		avoid.append(previous)
 	if not ephemeral:
 		settings = GameSettings.load_from(GameSettings.PATH)
 	world_root = WorldRoot.new()
-	world_root.configure(seed_value, "" if ephemeral else SAVE_PATH)
+	world_root.configure(seed_value, "" if ephemeral else SAVE_PATH, avoid)
 	world_root.reduced_effects = settings.reduced_effects
 	_viewport.add_child(world_root)
 	touch_controls = TouchControls.new()
@@ -53,9 +64,20 @@ func _ready() -> void:
 	settings_panel.save_path = "" if ephemeral else GameSettings.PATH
 	_ui_layer.add_child(settings_panel)
 	settings_panel.load_values(settings)
+	settings_panel.set_expedition_seed(world_root.world_seed)
 	settings_panel.settings_changed.connect(_on_settings_changed)
 	settings_panel.visibility_toggled.connect(_on_settings_toggled)
 	settings_panel.new_expedition_requested.connect(_on_new_expedition)
+	map_button = MapButton.new()
+	_ui_layer.add_child(map_button)
+	touch_controls.guard(map_button)
+	# La vista della mappa va aggiunta per ultima: sta sopra tutto il resto dell'interfaccia.
+	map_view = MapView.new()
+	_ui_layer.add_child(map_view)
+	map_view.bind(world_root)
+	map_view.bind_controls(touch_controls)
+	map_button.pressed.connect(_on_map_button_pressed)
+	map_view.visibility_toggled.connect(_on_map_toggled)
 	world_root.apply_settings(settings)
 	AudioDirector.apply_volumes(settings)
 	var postfx: ShaderMaterial = ShaderMaterial.new()
@@ -78,7 +100,7 @@ func _on_settings_changed(changed: GameSettings) -> void:
 
 
 ## Nuova spedizione: il salvataggio attuale viene archiviato (mai cancellato) e la scena
-## riparte con un mondo nuovo della versione corrente (due livelli).
+## riparte con un mondo nuovo della versione corrente e un seed diverso da quello archiviato.
 func _on_new_expedition() -> void:
 	var path: String = world_root.save_path
 	world_root.save_path = ""
@@ -88,7 +110,24 @@ func _on_new_expedition() -> void:
 			push_warning("Archiviazione non riuscita: %s" % error_string(error))
 			world_root.save_path = path
 			return
+	ExpeditionSeed.request_new_after(world_root.world_seed)
 	get_tree().reload_current_scene()
+
+
+## Il tempo di spedizione si ferma con la mappa aperta (C-31); il pannello impostazioni
+## non si apre sopra la mappa.
+func _on_map_toggled(open: bool) -> void:
+	var paused: bool = open or settings_panel.is_open()
+	world_root.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+	settings_panel.blocked = open
+
+
+## Il pulsante mappa non agisce mentre il pannello impostazioni è aperto (il mondo
+## resterebbe in pausa solo per metà).
+func _on_map_button_pressed() -> void:
+	if settings_panel.is_open():
+		return
+	map_view.toggle()
 
 
 ## Il mondo resta in pausa mentre il pannello è aperto.

@@ -9,9 +9,10 @@ extends RefCounted
 ##
 ## gen_version 2: un solo livello (layout «legacy»). gen_version 3: due livelli costruiti
 ## dal `WorldPlan` (TECHNICAL_DESIGN §7.6): coordinate comuni (x, y, z), un solo livello
-## attivo, pozzo sulla stessa (x, y). Ogni livello ha layout, delta e cache di chunk
-## propri; `set_level` cambia solo il livello attivo e non rigenera ciò che è in cache.
-## Tutte le interrogazioni sulle celle operano sul livello attivo.
+## attivo, pozzo sulla stessa (x, y). gen_version 4: come la 3 più moduli ambientali, temi
+## e oggetti di scena (`layout_of(z).modules`, `region_of_level`). Ogni livello ha layout,
+## delta e cache di chunk propri; `set_level` cambia solo il livello attivo e non rigenera
+## ciò che è in cache. Tutte le interrogazioni sulle celle operano sul livello attivo.
 
 ## Emesso per ogni modifica di una cella del livello attivo.
 signal cell_changed(cell: Vector2i, terrain: int)
@@ -33,13 +34,14 @@ var layout: WorldLayout
 var deltas: DeltaStore = DeltaStore.new()
 
 var _layouts: Array[WorldLayout] = []
+var _regions: Array[RegionDef] = []
 var _stores: Array[DeltaStore] = []
 ## Cache dei chunk per livello (il livello attivo usa `_chunks`, alias dell'elemento).
 var _caches: Array[Dictionary] = []
 var _chunks: Dictionary = {}
 
 
-## `frozen_plan` è il piano salvato con la partita (gen 3): se manca viene generato da
+## `frozen_plan` è il piano salvato con la partita (gen 3 e 4): se manca viene generato da
 ## `seed_value`; se ha un seed diverso è un errore e il piano viene rigenerato.
 func _init(
 	seed_value: int = WorldParams.DEFAULT_SEED,
@@ -68,8 +70,9 @@ func _init(
 		if plan == null:
 			plan = WorldPlan.generate(world_seed)
 		for z: int in WorldPlan.LEVEL_COUNT:
-			_layouts.append(WorldLayout.from_plan(plan, z))
+			_layouts.append(WorldLayout.from_plan(plan, z, gen_version))
 	for z: int in _layouts.size():
+		_regions.append(RegionDef.for_level(z))
 		_stores.append(DeltaStore.new())
 		_caches.append({})
 	layout = _layouts[0]
@@ -82,7 +85,7 @@ static func plan_matches_seed(candidate: WorldPlan, seed_value: int) -> bool:
 	return candidate != null and candidate.world_seed == (seed_value & Rng.MASK32)
 
 
-## Numero di livelli: 1 (gen 2) o 2 (gen 3).
+## Numero di livelli: 1 (gen 2) o 2 (gen 3 e 4).
 func level_count() -> int:
 	return _layouts.size()
 
@@ -92,6 +95,13 @@ func layout_of(z: int) -> WorldLayout:
 	if z < 0 or z >= _layouts.size():
 		return null
 	return _layouts[z]
+
+
+## Regione (identità visiva: id, nome, colore ambiente) del livello `z` (null se non esiste).
+func region_of_level(z: int) -> RegionDef:
+	if z < 0 or z >= _regions.size():
+		return null
+	return _regions[z]
 
 
 ## Delta del livello `z` (null se non esiste).
@@ -227,7 +237,7 @@ func is_solid(cell: Vector2i) -> bool:
 	return Terrain.is_solid(terrain_at(cell))
 
 
-## Decorazione della cella (0 se nessuna).
+## Decorazione della cella del livello attivo (0 se nessuna). Il chunk si genera se serve.
 func decor_at(cell: Vector2i) -> int:
 	var key: Vector2i = WorldParams.chunk_of(cell)
 	if not WorldParams.chunk_in_section(key):

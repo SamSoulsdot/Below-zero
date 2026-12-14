@@ -74,6 +74,25 @@ func nearest_crystals(point: Vector2, max_count: int, max_distance: float) -> Pa
 	return out
 
 
+## Fino a `count` lampadine di lampade visibili entro `max_range` da `center`, le più vicine
+## prima (posizioni in px di mondo; il chiamante vi pone luci ambra).
+func nearest_lamps(center: Vector2, count: int, max_range: float) -> PackedVector2Array:
+	var found: Array[Vector2] = []
+	var limit: float = max_range * max_range
+	for view: ChunkView in _views.values():
+		for lamp: Vector2 in view.lamp_points():
+			if lamp.distance_squared_to(center) <= limit:
+				found.append(lamp)
+	found.sort_custom(
+		func(a: Vector2, b: Vector2) -> bool:
+			return a.distance_squared_to(center) < b.distance_squared_to(center)
+	)
+	var out: PackedVector2Array = PackedVector2Array()
+	for i: int in mini(count, found.size()):
+		out.append(found[i])
+	return out
+
+
 func _set_focus(point: Vector2) -> void:
 	var chunk: Vector2i = WorldParams.chunk_of(WorldParams.cell_of_point(point))
 	if chunk == _focus_chunk:

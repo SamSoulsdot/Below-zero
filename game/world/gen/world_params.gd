@@ -7,10 +7,14 @@ extends RefCounted
 ##
 ## Versioni (Q-19): la 2 è il mondo a un livello di M1 (`WorldLayout` «legacy»), che
 ## continua a servire le campagne esistenti e non deve cambiare di un bit; la 3 è il
-## mondo a due livelli costruito dal `WorldPlan` (nuove partite).
+## mondo a due livelli costruito dal `WorldPlan`; la 4 è la 3 con moduli ambientali
+## autoriali, temi d'area e oggetti di scena (nuove partite). Le versioni 2 e 3 sono
+## congelate: devono restare identiche bit per bit (hash golden).
 
 ## Versione di generazione delle nuove partite.
-const GEN_VERSION: int = 3
+const GEN_VERSION: int = 4
+## Versione del mondo a due livelli senza moduli (partite esistenti).
+const PLAN_GEN_VERSION: int = 3
 ## Versione del mondo a un livello, ancora supportata per i salvataggi esistenti.
 const LEGACY_GEN_VERSION: int = 2
 const DEFAULT_SEED: int = 20261213
@@ -31,9 +35,19 @@ const WAYPOINT_COUNT: int = 9
 const STREAM_LEVEL_NOISE: int = 0x4C564C
 
 
-## True per le versioni di generazione che questo codice sa ricostruire (2 e 3).
+## True per le versioni di generazione che questo codice sa ricostruire (2, 3 e 4).
 static func is_supported_gen(version: int) -> bool:
-	return version == LEGACY_GEN_VERSION or version == GEN_VERSION
+	return version == LEGACY_GEN_VERSION or version == PLAN_GEN_VERSION or version == GEN_VERSION
+
+
+## True se la versione costruisce il mondo dal `WorldPlan` (3 e successive).
+static func uses_plan(version: int) -> bool:
+	return version >= PLAN_GEN_VERSION and is_supported_gen(version)
+
+
+## True se la versione applica moduli ambientali, temi e oggetti di scena (4 e successive).
+static func uses_modules(version: int) -> bool:
+	return version >= GEN_VERSION and is_supported_gen(version)
 
 
 ## Seed del rumore del livello `level`: il livello 0 usa il seed del mondo (a 32 bit),

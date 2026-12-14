@@ -12,6 +12,14 @@ const ITALIAN: Dictionary[StringName, String] = {
 	&"ui.settings.volume_effects": "Effetti",
 	&"ui.settings.new_expedition": "Nuova spedizione",
 	&"ui.settings.new_expedition_confirm": "Conferma: il mondo attuale viene archiviato",
+	# --- mappa ---
+	&"ui.map.region_crosta": "Crosta",
+	&"ui.map.level": "Livello {n}/{total}",
+	&"ui.map.level_short": "L{n}",
+	&"ui.map.depth": "Profondità {m} m",
+	&"ui.map.here": "QUI",
+	&"ui.hud.level": "L{n}",
+	&"ui.settings.expedition_seed": "Seme della spedizione:",
 }
 
 static var _installed: bool = false

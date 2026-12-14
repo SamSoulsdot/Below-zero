@@ -1,8 +1,9 @@
 extends TestCase
 ## Generazione deterministica del mondo (TECHNICAL_DESIGN §6): hash golden, indipendenza
-## dall'ordine di visita, confine, camere raggiungibili. Gli hash dipendono da
-## `WorldParams.GEN_VERSION`: se la generazione cambia di proposito, si incrementa la
-## versione e si rigenerano i valori.
+## dall'ordine di visita, confine, camere raggiungibili. Gli hash valgono per la
+## gen_version 2 (`WorldParams.LEGACY_GEN_VERSION`, congelata): se la generazione cambia di
+## proposito si incrementa la versione e si rigenerano i valori. Gen 3 e 4: `test_world_levels`
+## e `test_modules`.
 
 const SEED: int = 20261213
 const GOLDEN_SEED_MAIN: Dictionary[Vector2i, String] = {
@@ -64,7 +65,7 @@ func test_visit_order_does_not_change_the_world() -> void:
 
 
 func test_outside_the_section_is_bedrock() -> void:
-	var model: WorldModel = WorldModel.new(SEED)
+	var model: WorldModel = WorldModel.new(SEED, WorldParams.LEGACY_GEN_VERSION)
 	for key: Vector2i in [Vector2i(-1, 0), Vector2i(4, 0), Vector2i(0, 6), Vector2i(-3, -3)]:
 		var chunk: ChunkData = ChunkGenerator.generate(model.layout, key)
 		assert_eq(chunk.count_terrain(Terrain.BEDROCK), 1024, "chunk fuori sezione %s" % key)
@@ -93,7 +94,7 @@ func test_validator_accepts_several_seeds() -> void:
 
 
 func test_spawn_is_open_and_surrounded_by_open_cells() -> void:
-	var model: WorldModel = WorldModel.new(SEED)
+	var model: WorldModel = WorldModel.new(SEED, WorldParams.LEGACY_GEN_VERSION)
 	var spawn: Vector2i = model.layout.spawn_cell
 	for dy: int in range(-2, 3):
 		for dx: int in range(-2, 3):
@@ -112,7 +113,7 @@ func test_all_rock_hardnesses_appear_in_the_default_section() -> void:
 
 
 func test_crystals_only_on_open_cells_with_a_wall_to_the_north() -> void:
-	var model: WorldModel = WorldModel.new(SEED)
+	var model: WorldModel = WorldModel.new(SEED, WorldParams.LEGACY_GEN_VERSION)
 	var crystals: int = 0
 	var invalid: int = 0
 	for cy: int in WorldParams.SECTION_CHUNKS.y:
@@ -161,7 +162,7 @@ func _check_golden(world_seed: int, golden: Dictionary[Vector2i, String]) -> voi
 
 
 func _hashes(keys: Array[Vector2i]) -> Dictionary[Vector2i, String]:
-	var model: WorldModel = WorldModel.new(SEED)
+	var model: WorldModel = WorldModel.new(SEED, WorldParams.LEGACY_GEN_VERSION)
 	var out: Dictionary[Vector2i, String] = {}
 	for key: Vector2i in keys:
 		out[key] = model.get_chunk(key).content_hash()

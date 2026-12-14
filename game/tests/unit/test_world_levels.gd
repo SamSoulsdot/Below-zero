@@ -1,10 +1,13 @@
 extends TestCase
 ## Mondo a due livelli (gen_version 3, Q-19): layout dal WorldPlan, pozzo, validatore sulla
 ## geometria reale, isolamento dei delta tra livelli, determinismo e gen 2 invariata.
-## Solo geometria: nessun contenuto narrativo.
+## Solo geometria: nessun contenuto narrativo. Il codice gen 3 è congelato (hash golden):
+## il campione di validazione è ridotto a 40 seed (il costo dei test era ~55 s con 200); la
+## gen 4 (moduli) ha i suoi test in `test_modules` e `test_region_identity`.
 
 const SEED: int = 20261213
-const VALIDATION_SEED_COUNT: int = 200
+const GEN: int = WorldParams.PLAN_GEN_VERSION
+const VALIDATION_SEED_COUNT: int = 40
 ## Impronte golden (gen_version 3): layout e chunk del livello 1 per il seed principale.
 const G1_LAYOUT: String = "1754d4ff0909c448aee47b6151bc0a1ec1ff102c16f1f68bfbef83319dab33a9"
 const G1_SECTION: String = "d18220a791b418b0f9dd88604adba65bf02f4cf6c5600e9951b717f4bbd3ad47"
@@ -14,11 +17,11 @@ var _model: WorldModel
 
 
 func before_each() -> void:
-	_model = WorldModel.new(SEED, 3)
+	_model = WorldModel.new(SEED, GEN)
 
 
 func test_both_levels_exist_and_differ() -> void:
-	assert_eq(_model.gen_version, 3)
+	assert_eq(_model.gen_version, GEN)
 	assert_eq(_model.level_count(), 2)
 	assert_true(_model.plan != null, "il piano esiste")
 	var l0: WorldLayout = _model.layout_of(0)
@@ -42,10 +45,16 @@ func test_level_noise_seed_and_supported_gens() -> void:
 	assert_ne(WorldParams.level_noise_seed(7, 1), WorldParams.level_noise_seed(8, 1))
 	assert_true(WorldParams.is_supported_gen(2))
 	assert_true(WorldParams.is_supported_gen(3))
+	assert_true(WorldParams.is_supported_gen(4))
 	assert_false(WorldParams.is_supported_gen(1))
-	assert_false(WorldParams.is_supported_gen(4))
-	assert_eq(WorldParams.GEN_VERSION, 3)
+	assert_false(WorldParams.is_supported_gen(5))
+	assert_eq(WorldParams.GEN_VERSION, 4)
+	assert_eq(WorldParams.PLAN_GEN_VERSION, 3)
 	assert_eq(WorldParams.LEGACY_GEN_VERSION, 2)
+	assert_false(WorldParams.uses_plan(2))
+	assert_true(WorldParams.uses_plan(3) and WorldParams.uses_plan(4))
+	assert_false(WorldParams.uses_modules(3))
+	assert_true(WorldParams.uses_modules(4))
 
 
 func test_shaft_same_xy_and_open_on_both_levels() -> void:
@@ -68,7 +77,7 @@ func test_shaft_same_xy_and_open_on_both_levels() -> void:
 	assert_false(_model.is_shaft_zone(shaft + Vector2i(2, 0)))
 
 
-func test_real_validator_green_on_200_consecutive_seeds() -> void:
+func test_real_validator_green_on_consecutive_seeds() -> void:
 	var failures: Array[String] = []
 	var emergency: int = 0
 	for i: int in VALIDATION_SEED_COUNT:
@@ -76,7 +85,7 @@ func test_real_validator_green_on_200_consecutive_seeds() -> void:
 		var plan: WorldPlan = WorldPlan.generate(world_seed)
 		if plan.emergency:
 			emergency += 1
-		var result: Dictionary = WorldValidator.validate_world(world_seed, 3, plan)
+		var result: Dictionary = WorldValidator.validate_world(world_seed, GEN, plan)
 		if not bool(result["valid"]):
 			failures.append("seed %d: %s" % [world_seed, result["errors"]])
 	assert_eq(failures.size(), 0, "seed non validi: %s" % str(failures.slice(0, 3)))
@@ -84,7 +93,7 @@ func test_real_validator_green_on_200_consecutive_seeds() -> void:
 
 
 func test_validator_reports_levels_and_rejects_a_blocked_connection() -> void:
-	var result: Dictionary = WorldValidator.validate_world(SEED, 3)
+	var result: Dictionary = WorldValidator.validate_world(SEED, GEN)
 	assert_true(bool(result["valid"]), str(result["errors"]))
 	var levels: Array[Dictionary] = []
 	levels.assign(result["levels"])
@@ -193,7 +202,7 @@ func test_dirty_flags_cover_all_levels_and_station_position_is_level_zero() -> v
 
 func test_frozen_plan_is_used_and_a_mismatching_seed_is_regenerated() -> void:
 	var frozen: WorldPlan = WorldPlan.generate(SEED)
-	var same: WorldModel = WorldModel.new(SEED, 3, frozen)
+	var same: WorldModel = WorldModel.new(SEED, GEN, frozen)
 	assert_true(same.plan == frozen, "il piano congelato viene usato")
 	assert_eq(_section_hash_of(same, 1), _section_hash(1), "stessa geometria")
 	# Il percorso «seed diverso» emette push_error (e check_game segnala ogni ERROR): si
@@ -213,7 +222,7 @@ func test_frozen_plan_is_used_and_a_mismatching_seed_is_regenerated() -> void:
 func test_no_fragile_cell_near_the_shaft_on_either_level() -> void:
 	var checked: int = 0
 	for world_seed: int in [SEED, 1, 2, 3, 99, 4000000000]:
-		var model: WorldModel = WorldModel.new(world_seed, 3)
+		var model: WorldModel = WorldModel.new(world_seed, GEN)
 		for z: int in 2:
 			model.set_level(z)
 			var shaft: Vector2i = model.shaft_cell()
@@ -273,7 +282,7 @@ func test_visit_order_does_not_change_a_level() -> void:
 		shuffled[j] = swap
 	assert_eq(_hashes(shuffled, 1), forward, "ordine mescolato")
 	# Visitare l'altro livello in mezzo non altera nulla.
-	var model: WorldModel = WorldModel.new(SEED, 3)
+	var model: WorldModel = WorldModel.new(SEED, GEN)
 	var mixed: Dictionary[Vector2i, String] = {}
 	for key: Vector2i in shuffled:
 		model.set_level(0)
@@ -348,7 +357,7 @@ func _section_hash_of(model: WorldModel, z: int) -> String:
 
 
 func _hashes(keys: Array[Vector2i], z: int) -> Dictionary[Vector2i, String]:
-	var model: WorldModel = WorldModel.new(SEED, 3)
+	var model: WorldModel = WorldModel.new(SEED, GEN)
 	model.set_level(z)
 	var out: Dictionary[Vector2i, String] = {}
 	for key: Vector2i in keys:

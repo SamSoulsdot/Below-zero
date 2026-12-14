@@ -9,6 +9,8 @@ extends Node2D
 
 signal hit_player(damage: int)
 signal event_raised(event: StringName)
+## Segnale sonoro direzionale (raschio o respiro) alla posizione della creatura.
+signal cue_requested(cue: StringName, world_pos: Vector2)
 
 ## Versione del formato di `save_state()`.
 const SAVE_VERSION: int = 1
@@ -21,6 +23,13 @@ const COLUMNS: int = 6
 const AI_INTERVAL: float = 0.1
 const MAP_INTERVAL: float = 0.25
 const MIN_LAIR_DISTANCE: int = 36
+## Distanza minima (celle) tra una tana e il pozzo del proprio livello, e dalla partenza dei
+## livelli inferiori: nessuna creatura dorme dove il giocatore arriva.
+const MIN_SHAFT_DISTANCE: int = 24
+## Distanza minima (celle) tra la tana propria e quella di una creatura ospite.
+const MIN_LAIR_SEPARATION: int = 12
+## Valore di «nessuna tana da evitare».
+const NO_LAIR: Vector2i = Vector2i(-2147483648, -2147483648)
 ## Oltre questa distanza (px) dal giocatore la mappa di inseguimento non si ricalcola da ferma.
 const MAP_RANGE_PX: float = 320.0
 ## Fuori da questa distanza dal giocatore, una creatura senza via per la tana vi rientra.
@@ -41,7 +50,16 @@ var brain: CreatureBrain = CreatureBrain.new()
 var world: WorldModel
 var state: int = CreatureBrain.State.DORMANT
 var telegraph_progress: float = 0.0
+## Livello in cui si trova ora la creatura (diverso da `home_level` se ha seguito il giocatore).
+var level: int = 0
+## Livello d'origine (tana propria).
+var home_level: int = 0
+## Vero se il giocatore è nella zona sicura della base (impostato dal `ThreatManager`).
+var safe_zone: bool = false
 
+var _prowl_enabled: bool = false
+var _prowl_seed: int = 0
+var _lair_map_dirty: bool = false
 var _sprite: Sprite2D
 var _chase_map: DistanceMap = DistanceMap.new()
 var _lair_map: DistanceMap = DistanceMap.new()
@@ -67,6 +85,41 @@ static func lair_cell_for(layout: WorldLayout) -> Vector2i:
 	return best
 
 
+## Tana di un livello: la camera più vicina alla partenza oltre `MIN_LAIR_DISTANCE` (livello 0)
+## o `MIN_SHAFT_DISTANCE` (livelli inferiori), sempre ad almeno `MIN_SHAFT_DISTANCE` dal pozzo
+## e, per una creatura ospite, ad almeno `MIN_LAIR_SEPARATION` dalla tana `avoid`. Se nessuna
+## camera soddisfa tutto si prende la più lontana da pozzo, partenza e `avoid`. Se nessun
+## vincolo del pozzo è violato, il livello 0 dà lo stesso risultato di `lair_cell_for`.
+static func lair_for_level(layout: WorldLayout, avoid: Vector2i = NO_LAIR) -> Vector2i:
+	var min_start: int = MIN_LAIR_DISTANCE if layout.level == 0 else MIN_SHAFT_DISTANCE
+	var best: Vector2i = NO_LAIR
+	var best_distance: int = 1 << 30
+	var fallback: Vector2i = layout.waypoints[layout.waypoints.size() - 1]
+	var fallback_score: int = -1
+	for k: int in range(1, layout.waypoints.size()):
+		var cell: Vector2i = layout.waypoints[k]
+		var from_start: int = _squared(cell - layout.spawn_cell)
+		var from_shaft: int = _squared(cell - layout.shaft_cell) if layout.has_shaft() else 1 << 30
+		var from_avoid: int = _squared(cell - avoid) if avoid != NO_LAIR else 1 << 30
+		var score: int = mini(from_start, mini(from_shaft, from_avoid))
+		if score > fallback_score:
+			fallback_score = score
+			fallback = cell
+		var far_enough: bool = (
+			from_start >= min_start * min_start
+			and from_shaft >= MIN_SHAFT_DISTANCE * MIN_SHAFT_DISTANCE
+			and from_avoid >= MIN_LAIR_SEPARATION * MIN_LAIR_SEPARATION
+		)
+		if far_enough and from_start < best_distance:
+			best = cell
+			best_distance = from_start
+	return best if best != NO_LAIR else fallback
+
+
+static func _squared(offset: Vector2i) -> int:
+	return offset.x * offset.x + offset.y * offset.y
+
+
 func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.texture = load(SPRITE_PATH) as Texture2D
@@ -81,8 +134,60 @@ func _ready() -> void:
 ## Collega il mondo e posiziona la creatura nel nascondiglio.
 func setup(model: WorldModel) -> void:
 	world = model
+	level = model.level
+	home_level = model.level
 	_lair_cell = lair_cell_for(model.layout)
 	reset()
+
+
+## Collega il mondo con tana e livello scelti dal `ThreatManager` (anche se il livello non è
+## quello attivo: nessuna interrogazione del terreno finché non lo diventa).
+func setup_for(model: WorldModel, home: int, lair: Vector2i) -> void:
+	world = model
+	level = home
+	home_level = home
+	_lair_cell = lair
+	reset()
+
+
+## Abilita le ronde (PROWL) con un seed deterministico: vedi `CreatureBrain.configure_prowl`.
+func configure_prowl(seed_value: int) -> void:
+	_prowl_enabled = true
+	_prowl_seed = seed_value
+	brain.configure_prowl(seed_value)
+
+
+## Cambia tana e livello (creatura ospite o ritorno a casa) e la riporta dormiente.
+func rehome(new_level: int, lair: Vector2i) -> void:
+	level = new_level
+	_lair_cell = lair
+	reset()
+
+
+## Torna dormiente nella tana attuale (nessun teletrasporto davanti al giocatore: il chiamante
+## garantisce che accada solo fuori dalla vista, su un livello non attivo o al ritorno).
+func send_home() -> void:
+	reset()
+
+
+## Arrivo dal pozzo: la creatura compare in `cell` del livello attivo in ALERT, con la tana
+## `lair` e un preavviso allungato di `grace` secondi.
+func arrive_from_shaft(new_level: int, lair: Vector2i, cell: Vector2i, grace: float) -> void:
+	level = new_level
+	_lair_cell = lair
+	reset()
+	position = WorldParams.cell_center(cell)
+	brain.begin_arrival(grace)
+	state = brain.get_state()
+	_map_clock = MAP_INTERVAL
+
+
+## Dopo un congelamento: nessun colpo immediato (TELEGRAPH/ATTACK ripartono da ALERT).
+func settle_after_freeze() -> void:
+	brain.settle_after_freeze()
+	state = brain.get_state()
+	telegraph_progress = 0.0
+	_map_clock = MAP_INTERVAL
 
 
 ## Riporta la creatura dormiente nel nascondiglio (partenza, morte del giocatore).
@@ -90,11 +195,26 @@ func reset() -> void:
 	brain = CreatureBrain.new()
 	brain.setup(def, _lair_cell)
 	brain.set_distance_map(_chase_map)
+	if _prowl_enabled:
+		brain.configure_prowl(_prowl_seed)
 	position = WorldParams.cell_center(_lair_cell)
 	state = CreatureBrain.State.DORMANT
 	telegraph_progress = 0.0
 	_ai_clock = 0.0
 	_map_clock = 0.0
+	_last_output = {}
+	_rebuild_lair_map()
+
+
+## La mappa della tana usa il terreno del livello ATTIVO: se la creatura è su un altro livello
+## si ricostruisce solo quando questo diventa attivo.
+func _rebuild_lair_map() -> void:
+	if world == null:
+		return
+	if world.level != level:
+		_lair_map_dirty = true
+		return
+	_lair_map_dirty = false
 	_lair_map.rebuild(_is_solid, _lair_cell)
 
 
@@ -134,7 +254,7 @@ func restore_state(data: Dictionary) -> bool:
 	_ai_clock = 0.0
 	# La mappa di inseguimento si ricostruisce al primo `advance`.
 	_map_clock = MAP_INTERVAL
-	_lair_map.rebuild(_is_solid, _lair_cell)
+	_rebuild_lair_map()
 	return true
 
 
@@ -178,6 +298,8 @@ func light_on_creature(player_center: Vector2, lamp_factor: float, facing: Vecto
 func advance(
 	delta: float, player_center: Vector2, noise: float, lamp_factor: float, facing: Vector2
 ) -> void:
+	if _lair_map_dirty:
+		_rebuild_lair_map()
 	_ai_clock += delta
 	_map_clock += delta
 	_last_player_distance = position.distance_to(player_center)
@@ -209,6 +331,8 @@ func _brain_input(
 		"noise": noise,
 		"light_on_creature": light_on_creature(player_center, lamp_factor, facing),
 		"player_has_line_of_sight": _line_of_sight(player_center),
+		"lamp_low": lamp_factor <= PlayerStats.LAMP_FACTORS[PlayerStats.LAMP_FACTORS.size() - 1],
+		"safe_zone": safe_zone,
 	}
 
 
@@ -218,6 +342,13 @@ func _apply_events(output: Dictionary) -> void:
 		event_raised.emit(event)
 		if event == &"attack_hit":
 			hit_player.emit(output.get("damage", def.attack_damage))
+		elif event == CreatureBrain.EVENT_CUE_SCRAPE:
+			cue_requested.emit(&"creature_scrape", position)
+		elif event == CreatureBrain.EVENT_CUE_BREATH:
+			cue_requested.emit(&"creature_breath", position)
+		elif event == &"prowl_started":
+			# La mappa verso il giocatore serve subito (era ferma da dormiente).
+			_map_clock = MAP_INTERVAL
 
 
 func _move(delta: float) -> void:
@@ -250,6 +381,8 @@ func _handle_no_path() -> void:
 
 
 func _animate() -> void:
+	if _sprite == null:
+		return
 	var attacking: bool = state == CreatureBrain.State.TELEGRAPH
 	if attacking:
 		var frame: int = 0 if telegraph_progress < 0.5 else 1
@@ -261,6 +394,7 @@ func _animate() -> void:
 	var moving: bool = (
 		state == CreatureBrain.State.CHASE
 		or state == CreatureBrain.State.RETREAT
+		or state == CreatureBrain.State.PROWL and _last_output.get("speed_cells_per_s", 0.0) > 0.0
 		or state == CreatureBrain.State.SEARCH and _last_output.get("speed_cells_per_s", 0.0) > 0.0
 	)
 	if not moving:
