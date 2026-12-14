@@ -7,6 +7,7 @@
 set -u
 APK="$1"; PKG="$2"; OUT="$3"
 mkdir -p "$OUT"
+exec > >(tee "$OUT/result.txt") 2>&1
 fail=0
 adb install -r "$APK" || { echo "FAIL installazione"; exit 1; }
 echo "OK   installazione"
@@ -21,4 +22,5 @@ if grep -q "BOOT_OK main_scene_ready" "$OUT/logcat.txt"; then echo "OK   marcato
 if grep -qE "FATAL EXCEPTION|ANR in|SCRIPT ERROR" "$OUT/logcat.txt"; then
   echo "FAIL crash/ANR/errori di script nel logcat"; grep -E "FATAL EXCEPTION|ANR in|SCRIPT ERROR" "$OUT/logcat.txt" | head -5; fail=1
 else echo "OK   nessun crash/ANR/errore di script"; fi
+sleep 1
 exit $fail

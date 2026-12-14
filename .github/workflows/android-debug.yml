@@ -178,7 +178,9 @@ jobs:
     # `git fetch origin android-apk` (o dalla pagina del ramo su github.com). Il repository è
     # pubblico: l'APK di debug è quindi pubblico. Non è una release. Per disattivarlo basta
     # eliminare questo job.
-    needs: build
+    # Attende anche il test su emulatore per includerne log e screenshot (anche se fallito).
+    needs: [build, emulator-smoke]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -188,6 +190,11 @@ jobs:
         with:
           name: below-zero-debug-apk
           path: out
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: below-zero-emulator-smoke
+          path: out/emulator
       - name: Controllo di integrità e pubblicazione sul ramo android-apk
         env:
           GH_TOKEN: ${{ github.token }}
