@@ -29,7 +29,7 @@ Una decisione vive **solo** nel registro; gli altri documenti citano l'ID. In ca
 | Proposte P-01…P-43 | 43 con stato: Approvato 14 · Approvato con modifiche 26 · Richiede decisione del proprietario 0 (P-26, P-33, P-37 ratificate il 2026-12-13) · Rinviato a verifica tecnica 3 (P-02, P-08, P-09) · Respinto 0 in blocco (respinti singoli elementi, vedi registro §2) |
 | Approvazioni | Prese dal responsabile tecnico nell'ambito della delega [C-36]; **ratificate dal proprietario il 2026-12-13: P-26, P-33, P-37**; ratifica consigliata per P-13, P-17, P-27 |
 | Domande Q-01…Q-23 | Chiuse/approvate 10 (Q-01, Q-11, Q-12, Q-15…Q-21); parzialmente chiuse Q-09, Q-10; assorbita Q-04 in N-02; baseline adottata o proposta Q-05, Q-06, Q-07, Q-13; **decisione provvisoria Q-22** (minimo 3 GB RAM, fascia media, test su hardware fisico reale, dispositivo non identificato); aperte non bloccanti Q-02, Q-03, Q-08; rinviata Q-14; Q-23 aperta e rinviata |
-| Contraddizioni CX-01…CX-29 | Tutte rivalutate; attive o con riserva: CX-07, 18, 19, 20, 24, 25, 27, 29 (CX-08 risolta con la ratifica di P-26); le altre nell'archivio storico (registro §9) |
+| Contraddizioni CX-01…CX-29 | Tutte rivalutate; attive o con riserva: CX-07, 18, 19, 20, 24, 25, 27 (CX-08 risolta con la ratifica di P-26); le altre nell'archivio storico (registro §9) |
 | Slot narrativi N-01…N-15 | **Tutti non definiti.** Gli esempi nei documenti sono pattern non canonici |
 | Verifiche tecniche | **Nessuna eseguita.** Godot e adb risultano assenti nel container (osservazione preliminare, T-16); misure su dispositivo dipendono dal proprietario (T-17, D-09) |
 | Stime | In sessioni di lavoro di un operatore AI singolo, ≈500–850 sessioni; da ricalibrare a G3 e dopo la slice |

@@ -6,22 +6,22 @@ extends TestCase
 
 const SEED: int = 20261213
 const GOLDEN_SEED_MAIN: Dictionary[Vector2i, String] = {
-	Vector2i(0, 0): "7bcee0c8ed90688f81b6250d0da966c4df48fc48792feba50c48983505ba7a67",
-	Vector2i(1, 2): "d229ad7046e771ae8a12ef8d08e656f99cd1620c6c4677d5eee6d77f5142975b",
-	Vector2i(3, 5): "394298629426e9f5d9d942123d29fac17738387c4f4bc5e13a80d5c86627ffe9",
-	Vector2i(2, 3): "1723406439f3142d625525eb961a00a42ccd21a3648f0fe818dc425db4caf7df",
+	Vector2i(0, 0): "042de5e7101811d267742b2930e016d3ffaa89d03b76b8cafec6b28fb54c0e13",
+	Vector2i(1, 2): "34d8f2b2c1221d0507ad7366af269e709f4f00a3724ad15d826955343f5f24f8",
+	Vector2i(3, 5): "4402cb66a89f49c0943acb2625adf2117877b43e9c543d3521ca169f553a2c89",
+	Vector2i(2, 3): "b51bbdcdd736248ebaafe968280b89a6fe1ada6808ae92fe88dc3d34ccc0a1b2",
 }
 const GOLDEN_SEED_ONE: Dictionary[Vector2i, String] = {
-	Vector2i(0, 0): "bed20fff60928fcbbb0cfcad80eed58038a5482239664c8f45221fa5c24c0707",
-	Vector2i(1, 2): "857cd7e9b80e338e6e2fae84d116592a002939c8b994ff52f2b836302f8d2b54",
-	Vector2i(3, 5): "5cdd1e12082b31b6e3c73b7a53f97ac3e0c26f987f876944b6def6c3ce4d1c78",
-	Vector2i(2, 3): "d5f28eae41991db729a0e08bcf64ac5ec7fe9ffabe8a2035a8539f32eda3acad",
+	Vector2i(0, 0): "5c5141067af68dcff9ff4fead6c8fab7571816cd8d80bb7c10f4d347602e1fa3",
+	Vector2i(1, 2): "acf279838b537a1b960b790968b3f2cba4d9a19f958304a0da9c0eb376c15619",
+	Vector2i(3, 5): "83b98f407c66985e923487bfe125fce18e23ca1689bd56075d84790ce95909ef",
+	Vector2i(2, 3): "c48234f5b56fde4d16dbb0be6d8e825761e4c30a8d3a4ddb3af05474d7d8df4d",
 }
-## Impronte dell'intera sezione (24 chunk) e del piano, per tre seed (gen_version 1).
+## Impronte dell'intera sezione (24 chunk) e del piano, per tre seed (gen_version 2).
 const GOLDEN_SECTION: Dictionary[int, String] = {
-	20261213: "73ac30d7f62773df0c3ad859019c6913f9125d1fccafba8fd2ca8dec7f9aee08",
-	1: "557ccb851eba54aa45b66d87792fc48407d2172ea2e95319e7878d1e4d80ff88",
-	4000000000: "adfc67dab92b427a3dfa155d229308f140b7ad068c69f61d77dda92a0b2c8a1c",
+	20261213: "6eecb5f97304f58c2528bb4466bbd0c092f796c34414b0aa2b33ba3a9054bfb1",
+	1: "4145cec2481b05e939d06694ad8e08a3eb63c33a8d4281cc51aae49f31899295",
+	4000000000: "c2cc3b4d5b5cf7cddc59f8a4d5e35428952f3a58ce4f2f3506062e03c5794a45",
 }
 const GOLDEN_LAYOUT: Dictionary[int, String] = {
 	20261213: "88b2682c4c644b049bc4da265e3e909af2e6a8c3c03a0d852e83deedea790f2e",
@@ -31,8 +31,8 @@ const GOLDEN_LAYOUT: Dictionary[int, String] = {
 const VALIDATION_SEEDS: Array[int] = [1, 2, 99, 7919, 123456, 20261213]
 
 
-func test_golden_hashes_gen_version_1() -> void:
-	assert_eq(WorldParams.GEN_VERSION, 1, "gli hash golden valgono per gen_version 1")
+func test_golden_hashes_gen_version_2() -> void:
+	assert_eq(WorldParams.GEN_VERSION, 2, "gli hash golden valgono per gen_version 2")
 	_check_golden(1, GOLDEN_SEED_ONE)
 	_check_golden(SEED, GOLDEN_SEED_MAIN)
 
@@ -137,7 +137,7 @@ func test_crystals_only_on_open_cells_with_a_wall_to_the_north() -> void:
 
 
 func test_golden_whole_section_and_layout_for_three_seeds() -> void:
-	assert_eq(WorldParams.GEN_VERSION, 1, "valori validi per gen_version 1")
+	assert_eq(WorldParams.GEN_VERSION, 2, "valori validi per gen_version 2")
 	for world_seed: int in GOLDEN_SECTION:
 		assert_eq(
 			GoldenHelper.layout_hash(WorldLayout.new(world_seed)),

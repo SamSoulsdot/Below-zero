@@ -42,6 +42,11 @@ func _run() -> void:
 	_shot("01_spawn")
 	await _walk_and_dig()
 	await _crystals()
+	await _m2_extraction()
+	await _m2_collapse()
+	await _m2_creature()
+	await _m2_death_and_backpack()
+	await _m2_horror_and_low_energy()
 	print("SCENARIO %s" % ("OK" if _failures == 0 else "FALLITO (%d)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -59,10 +64,9 @@ func _walk_and_dig() -> void:
 	player.input.touch_vector = Vector2.ZERO
 	await _frames(10)
 	# Scava la cella davanti: crepe a metà, poi fine.
-	var cell: Vector2i = DigTargeting.pick(
-		model, WorldParams.cell_of_point(player.center()), Vector2.RIGHT
-	)
+	var cell: Vector2i = player.aim_cell
 	_check(cell != DigTargeting.NONE, "esiste una cella da scavare davanti al giocatore")
+	_check(_world.marker.target_cell() == cell, "il bersaglio evidenziato è la cella scelta")
 	if cell == DigTargeting.NONE:
 		return
 	var terrain: int = model.terrain_at(cell)
@@ -73,6 +77,9 @@ func _walk_and_dig() -> void:
 	while model.is_solid(cell) and frames < 600:
 		await _frames(1)
 		frames += 1
+		if model.is_solid(cell) and player.dig.target != cell:
+			_check(false, "la cella scavata coincide con quella evidenziata")
+			break
 		if not half_done and player.dig.fraction(model) >= 0.5:
 			half_done = true
 			_shot("04_cracks")
@@ -105,6 +112,153 @@ func _crystals() -> void:
 			await _frames(40)
 			_shot("07_crystal_chamber")
 			return
+
+
+## Mette il giocatore su `from`, rivolto verso `facing`, e porta la camera sul posto.
+func _teleport(from: Vector2i, facing: Vector2) -> void:
+	var feet: Vector2 = WorldParams.cell_center(from) + Vector2(0.0, 8.0)
+	_world.player.place_at(feet)
+	_world.player.facing = facing
+	_world.player.move_axis = Vector2i.RIGHT if absf(facing.x) >= absf(facing.y) else Vector2i.DOWN
+	_world.camera.follow(
+		feet, Vector2.ZERO, Vector2i(_world.get_viewport().get_visible_rect().size), 0.0, true
+	)
+	_world.chunks.load_around(feet)
+
+
+func _wait_until(done: Callable, max_frames: int) -> bool:
+	for i: int in max_frames:
+		if done.call():
+			return true
+		await _frames(1)
+	return done.call()
+
+
+## Estrazione: il giacimento è evidenziato, poi si estrae e lo zaino si riempie.
+func _m2_extraction() -> void:
+	var model: WorldModel = _world.model
+	for y: int in range(4, 188):
+		for x: int in range(4, 124):
+			var cell: Vector2i = Vector2i(x, y)
+			if not model.has_intact_deposit(cell) or Terrain.hardness(model.terrain_at(cell)) > 3:
+				continue
+			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if model.is_solid(cell + d) or model.is_solid(cell + d * 2):
+					continue
+				_teleport(cell + d, Vector2(-d))
+				await _frames(40)
+				_shot("08_deposit_highlighted")
+				_check(_world.context == WorldRoot.Context.EXTRACT, "contesto: estrazione")
+				_world.player.input.touch_action = true
+				await _wait_until(func() -> bool: return _world.player.inventory.count(1) >= 2, 400)
+				_shot("09_extracting")
+				_world.player.input.touch_action = false
+				_check(_world.player.inventory.count(ItemDefs.ORE) >= 1, "minerale nello zaino")
+				return
+	_check(false, "nessun giacimento raggiungibile per lo scenario")
+
+
+## Geologia fragile: pavimento con crepe, avviso con area marcata, crollo con macerie.
+func _m2_collapse() -> void:
+	var model: WorldModel = _world.model
+	for zy: int in range(8, 44):
+		for zx: int in range(6, 28):
+			var zone: Vector2i = Vector2i(zx, zy)
+			var origin: Vector2i = zone * FragileZones.ZONE_SIZE
+			if not model.is_fragile(origin):
+				continue
+			var open_cells: int = 0
+			for i: int in 16:
+				if not model.is_solid(origin + Vector2i(i % 4, i / 4)):
+					open_cells += 1
+			if open_cells < 12:
+				continue
+			_teleport(origin + Vector2i(1, 1), Vector2.RIGHT)
+			await _frames(40)
+			_shot("10_fragile_floor")
+			for i: int in CollapseSystem.BASE_THRESHOLD:
+				_world.collapse.on_cell_dug(origin + Vector2i(i, 0), Terrain.ROCK_H1)
+			_check(_world.collapse.is_warning(zone), "avviso di crollo")
+			await _frames(12)
+			_shot("11_collapse_warning")
+			var before: float = _world.player.stats.health
+			await _wait_until(func() -> bool: return not _world.collapse.is_warning(zone), 400)
+			await _frames(12)
+			_shot("12_collapsed_debris")
+			_check(model.terrain_at(origin) == Terrain.DEBRIS or model.is_solid(origin), "macerie")
+			_check(
+				_world.player.stats.health < before, "il crollo ha danneggiato chi era nell'area"
+			)
+			return
+	_check(false, "nessuna zona fragile aperta per lo scenario")
+
+
+## Creatura: sveglia, telegraph visibile, poi la luce diretta la fa ritirare.
+func _m2_creature() -> void:
+	var lair: Vector2i = _world.creature.lair_cell()
+	var model: WorldModel = _world.model
+	for dy: int in range(-6, 7):
+		for dx: int in range(-9, 10):
+			model.set_terrain(lair + Vector2i(dx, dy), Terrain.OPEN)
+	_world.player.stats.restore_at_base()
+	_world.player.stats.energy = PlayerStats.MAX_ENERGY
+	_world.creature.reset()
+	_teleport(lair + Vector2i(-5, 0), Vector2.LEFT)
+	var reached: bool = await _wait_until(
+		func() -> bool: return _world.creature.state == CreatureBrain.State.TELEGRAPH, 600
+	)
+	_shot("13_creature_telegraph")
+	_check(reached, "la creatura annuncia l'attacco")
+	_check(_world.creature.telegraph_progress >= 0.0, "telegraph in corso")
+	_world.player.facing = Vector2.RIGHT
+	var retreated: bool = await _wait_until(
+		func() -> bool: return _world.creature.state == CreatureBrain.State.RETREAT, 300
+	)
+	_shot("14_creature_retreats_from_light")
+	_check(retreated or _world.player.stats.health < 100.0, "ritirata o colpo (uno dei due)")
+
+
+## Morte: ritorno alla base, zaino lasciato con segnalino, recupero a pressione tenuta.
+func _m2_death_and_backpack() -> void:
+	_world.player.inventory.add(ItemDefs.ORE, 18)
+	var carried: int = _world.player.inventory.count(ItemDefs.ORE)
+	_world.creature.reset()
+	var death_cell: Vector2i = WorldParams.cell_of_point(_world.player.center())
+	_world.player.stats.damage(1000.0, &"scenario")
+	await _wait_until(func() -> bool: return _world.fade >= 0.5, 200)
+	_shot("15_death_fade")
+	await _wait_until(
+		func() -> bool: return _world.backpacks.count() > 0 and _world.fade <= 0.0, 300
+	)
+	_check(_world.backpacks.count() == 1, "zaino lasciato")
+	_shot("16_back_at_base_hud")
+	var id: int = _world.backpacks.ids()[0]
+	var spot: Vector2i = _world.backpacks.cell_of(id)
+	_check(spot.distance_to(Vector2(death_cell)) <= 6.0, "zaino vicino al punto della morte")
+	_teleport(spot + Vector2i(-3, 0), Vector2.RIGHT)
+	await _frames(30)
+	_shot("17_backpack_marker")
+	_teleport(spot, Vector2.DOWN)
+	await _frames(10)
+	_world.player.input.touch_action = true
+	await _wait_until(func() -> bool: return _world.recover_fraction > 0.4, 200)
+	_shot("18_recovering_backpack")
+	await _wait_until(func() -> bool: return _world.backpacks.count() == 0, 300)
+	_world.player.input.touch_action = false
+	_check(_world.player.inventory.count(ItemDefs.ORE) == carried, "contenuto recuperato")
+
+
+## Evento orrorifico (sagoma al bordo della luce + indicatore) ed Energia bassa.
+func _m2_horror_and_low_energy() -> void:
+	_world.player.stats.energy = PlayerStats.MAX_ENERGY * 0.08
+	_world.director.fire()
+	await _frames(70)
+	_shot("19_horror_event_low_energy")
+	_check(_world.sound_left > 0.0 or _world._shades.size() > 0, "evento orrorifico attivo")
+	_world.player.stats.energy = 0.0
+	await _frames(40)
+	_shot("20_emergency_light")
+	_world.player.stats.energy = PlayerStats.MAX_ENERGY
 
 
 func _blocked(player: Player, model: WorldModel) -> bool:

@@ -20,12 +20,23 @@ const CHAMBER_NOISE_SCALE: int = 5
 const CRYSTAL_BASE_PERMILLE: int = 15
 const CRYSTAL_CHAMBER_PERMILLE: int = 320
 const CRYSTAL_CHAMBER_RADIUS: int = 12
+## Giacimenti (B-07, provvisorio): regioni, nuclei e raggi (vedi `_place_deposits`).
+const DEPOSIT_REGION: int = 16
+const DEPOSIT_REGION_PERCENT: int = 65
+const DEPOSIT_RADIUS2_MIN: int = 2
+const DEPOSIT_RADIUS2_SPREAD: int = 3
+const DEPOSIT_MAX_RADIUS: int = 3
+## Numero di colpi di estrazione di un giacimento: MIN..MIN+SPREAD-1.
+const DEPOSIT_HITS_MIN: int = 3
+const DEPOSIT_HITS_SPREAD: int = 4
 
 const SALT_CAVE_LARGE: int = 0x1001
 const SALT_CAVE_SMALL: int = 0x1002
 const SALT_HARDNESS: int = 0x1003
 const SALT_CHAMBER: int = 0x1004
 const SALT_CRYSTAL: int = 0x1005
+const SALT_DEPOSIT: int = 0x1007
+const SALT_DEPOSIT_HITS: int = 0x1009
 
 
 ## Genera il chunk `key` (le coordinate fuori sezione danno solo roccia di confine).
@@ -46,7 +57,60 @@ static func generate(layout: WorldLayout, key: Vector2i) -> ChunkData:
 			data.terrain[index] = halo[h_index]
 			if halo[h_index] == Terrain.OPEN and Terrain.is_solid(halo[h_index - side]):
 				data.decor[index] = _crystal_at(layout, origin.x + x, origin.y + y)
+	_place_deposits(layout, data, origin)
 	return data
+
+
+## Giacimenti di materiale (B-07, provvisorio): ogni regione di `DEPOSIT_REGION` celle può
+## contenere un nucleo (probabilità `DEPOSIT_REGION_PERCENT`) attorno al quale tutte le celle
+## di roccia scavabile entro il raggio formano il giacimento. Il nucleo dipende solo da
+## seed e regione, quindi il risultato non dipende dall'ordine dei chunk.
+static func _place_deposits(layout: WorldLayout, data: ChunkData, origin: Vector2i) -> void:
+	var size: int = WorldParams.CHUNK_SIZE
+	var margin: int = DEPOSIT_MAX_RADIUS
+	var first: Vector2i = Vector2i(
+		_floor_div(origin.x - margin, DEPOSIT_REGION), _floor_div(origin.y - margin, DEPOSIT_REGION)
+	)
+	var last: Vector2i = Vector2i(
+		_floor_div(origin.x + size - 1 + margin, DEPOSIT_REGION),
+		_floor_div(origin.y + size - 1 + margin, DEPOSIT_REGION),
+	)
+	for ry: int in range(first.y, last.y + 1):
+		for rx: int in range(first.x, last.x + 1):
+			var roll: int = Rng.hash3(layout.world_seed, rx, ry, SALT_DEPOSIT)
+			if roll % 100 >= DEPOSIT_REGION_PERCENT:
+				continue
+			var center: Vector2i = Vector2i(
+				rx * DEPOSIT_REGION + (roll >> 8) % DEPOSIT_REGION,
+				ry * DEPOSIT_REGION + (roll >> 16) % DEPOSIT_REGION,
+			)
+			var radius2: int = DEPOSIT_RADIUS2_MIN + (roll >> 24) % DEPOSIT_RADIUS2_SPREAD
+			_fill_deposit(layout.world_seed, data, origin, center, radius2)
+
+
+## Divisione intera per difetto (anche per negativi), senza float.
+static func _floor_div(value: int, divisor: int) -> int:
+	return (value - posmod(value, divisor)) / divisor
+
+
+static func _fill_deposit(
+	world_seed: int, data: ChunkData, origin: Vector2i, center: Vector2i, radius2: int
+) -> void:
+	var size: int = WorldParams.CHUNK_SIZE
+	for dy: int in range(-DEPOSIT_MAX_RADIUS, DEPOSIT_MAX_RADIUS + 1):
+		for dx: int in range(-DEPOSIT_MAX_RADIUS, DEPOSIT_MAX_RADIUS + 1):
+			if dx * dx + dy * dy > radius2:
+				continue
+			var cell: Vector2i = center + Vector2i(dx, dy)
+			var lx: int = cell.x - origin.x
+			var ly: int = cell.y - origin.y
+			if lx < 0 or ly < 0 or lx >= size or ly >= size:
+				continue
+			var index: int = ly * size + lx
+			if not Terrain.is_diggable(data.terrain[index]):
+				continue
+			var hits: int = Rng.hash3(world_seed, cell.x, cell.y, SALT_DEPOSIT_HITS)
+			data.deposit[index] = DEPOSIT_HITS_MIN + hits % DEPOSIT_HITS_SPREAD
 
 
 ## Terreno della finestra (chunk + cornice) prima delle gallerie: roccia, caverne, camere, confine.

@@ -145,8 +145,61 @@ def corridor(atlas):
     return img
 
 
+def extra(out, art, atlas):
+    """Anteprime dei nuovi asset (filoni, macerie, puntello, zaino, creatura, sagoma, icone)."""
+    dep = load(art, "deposits.png")
+    b = blank(64 * 2, 32 * 2, (21, 26, 36))
+    for r in range(2):
+        for v in range(4):
+            paste(b, tile(atlas, 0, 2 * (v % 4)), v * 16, r * 16, over=False)
+            paste(b, crop(dep, v * 16, r * 16, 16, 16), v * 16, r * 16)
+            paste(b, tile(atlas, 5, 2 * (v % 4)), 64 + v * 16, r * 16, over=False)
+            paste(b, crop(dep, v * 16, r * 16, 16, 16), 64 + v * 16, r * 16)
+    save(os.path.join(out, "deposits_x6.png"), scale(tuple(b), 6))
+    deb = load(art, "debris.png")
+    b = blank(64 + 32, 32, (21, 26, 36))
+    paste(b, deb, 0, 0, over=False)
+    for i in range(2):
+        paste(b, tile(atlas, 0, 9), 64 + i * 16, 0, over=False)
+        paste(b, tile(atlas, 0, 2), 64 + i * 16, 16, over=False)
+    paste(b, tile(atlas, 5, 2), 0, 16, over=False)
+    save(os.path.join(out, "debris_x8.png"), scale(tuple(b), 8))
+    sp, bp = load(art, "support.png"), load(art, "backpack.png")
+    b = blank(60, 30, (31, 38, 51))
+    paste(b, sp, 2, 3)
+    paste(b, bp, 24, 8)
+    paste(b, load(art, "crystal.png"), 40, 3)
+    save(os.path.join(out, "support_backpack_x10.png"), scale(tuple(b), 10))
+    cr = load(art, "creature.png")
+    b = blank(cr[0], cr[1], (31, 38, 51))
+    paste(b, cr, 0, 0)
+    save(os.path.join(out, "creature_x5.png"), scale(tuple(b), 5))
+    pl = load(art, "player.png")
+    b = blank(24 + 32 + 4, 32, (31, 38, 51))
+    paste(b, crop(pl, 0, 0, 24, 32), 0, 0)
+    paste(b, crop(cr, 0, 32, 32, 32), 28, 0)
+    save(os.path.join(out, "player_vs_creature_x10.png"), scale(tuple(b), 10))
+    sh = load(art, "shade.png")
+    b = blank(sh[0], sh[1], (31, 38, 51))
+    paste(b, sh, 0, 0)
+    save(os.path.join(out, "shade_x8.png"), scale(tuple(b), 8))
+    ic = load(art, "hud_icons.png")
+    b = blank(64, 32, (31, 38, 51))
+    paste(b, ic, 0, 0)
+    save(os.path.join(out, "hud_icons_x10.png"), scale(tuple(b), 10))
+    # bianco e nero (solo forma)
+    bw = [ic[0], ic[1], bytearray(ic[2])]
+    for i in range(0, len(bw[2]), 4):
+        v = (bw[2][i] + bw[2][i + 1] + bw[2][i + 2]) // 3
+        v = 255 if v > 100 else 0
+        bw[2][i:i + 3] = bytes((v, v, v))
+    b = blank(64, 32, (128, 128, 128))
+    paste(b, tuple(bw), 0, 0)
+    save(os.path.join(out, "hud_icons_bw_x10.png"), scale(tuple(b), 10))
+
+
 def main() -> int:
-    out = sys.argv[1] if len(sys.argv) > 1 else "/tmp/claude-0/s/297172410266/scratchpad/art_preview"
+    out = sys.argv[1] if len(sys.argv) > 1 else "/tmp/claude-0/s/297172410266/scratchpad/art_preview2"
     art = sys.argv[2] if len(sys.argv) > 2 else ART
     os.makedirs(out, exist_ok=True)
     atlas = load(art, "cave_tiles.png")
@@ -194,6 +247,7 @@ def main() -> int:
     # 6. luci
     for name, k in (("light_lamp", 1), ("light_glow", 2)):
         save(os.path.join(out, name + "_x%d.png" % k), scale(load(art, name + ".png"), k))
+    extra(out, art, atlas)
     print("Anteprime in", out)
     return 0
 

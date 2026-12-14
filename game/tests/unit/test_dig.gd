@@ -13,19 +13,6 @@ func before_each() -> void:
 			_model.set_terrain(_origin + Vector2i(dx, dy), Terrain.OPEN)
 
 
-func test_quantize8_covers_all_directions() -> void:
-	assert_eq(DigTargeting.quantize8(Vector2(1, 0)), Vector2i(1, 0))
-	assert_eq(DigTargeting.quantize8(Vector2(1, 1)), Vector2i(1, 1))
-	assert_eq(DigTargeting.quantize8(Vector2(0, 1)), Vector2i(0, 1))
-	assert_eq(DigTargeting.quantize8(Vector2(-1, 1)), Vector2i(-1, 1))
-	assert_eq(DigTargeting.quantize8(Vector2(-1, 0)), Vector2i(-1, 0))
-	assert_eq(DigTargeting.quantize8(Vector2(-1, -1)), Vector2i(-1, -1))
-	assert_eq(DigTargeting.quantize8(Vector2(0, -1)), Vector2i(0, -1))
-	assert_eq(DigTargeting.quantize8(Vector2(1, -1)), Vector2i(1, -1))
-	assert_eq(DigTargeting.quantize8(Vector2(1, 0.2)), Vector2i(1, 0), "tolleranza")
-	assert_eq(DigTargeting.quantize8(Vector2.ZERO), Vector2i.ZERO)
-
-
 func test_picks_the_cell_in_front_when_solid() -> void:
 	_model.set_terrain(_origin + Vector2i(1, 0), Terrain.ROCK_H2)
 	assert_eq(DigTargeting.pick(_model, _origin, Vector2(1, 0)), _origin + Vector2i(1, 0))
@@ -136,17 +123,67 @@ func test_facing_a_cardinal_never_targets_a_side_or_rear_cell() -> void:
 		assert_eq(cells[0], _origin + Vector2i(dir))
 
 
-func test_slanted_facing_adds_only_cardinals_in_front() -> void:
+func test_slanted_facing_adds_only_the_cardinal_in_front() -> void:
 	var cells: Array[Vector2i] = DigTargeting.candidates(_origin, Vector2(1.0, 0.3))
-	assert_true(cells.has(_origin + Vector2i.RIGHT))
-	assert_true(cells.has(_origin + Vector2i.DOWN), "il lato verso cui sguardo si inclina")
+	assert_eq(cells, [_origin + Vector2i.RIGHT, _origin + Vector2i.DOWN] as Array[Vector2i])
 	assert_false(cells.has(_origin + Vector2i.UP), "mai la cella dal lato opposto")
 	assert_false(cells.has(_origin + Vector2i.LEFT), "mai la cella alle spalle")
-	var diagonal: Array[Vector2i] = DigTargeting.candidates(_origin, Vector2(1.0, 1.0))
-	assert_eq(diagonal.size(), 3, "diagonale + i due cardinali adiacenti")
+
+
+func test_a_diagonal_cell_is_never_a_candidate() -> void:
+	for step: int in 72:
+		var facing: Vector2 = Vector2.RIGHT.rotated(TAU * step / 72.0)
+		for axis: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			for cell: Vector2i in DigTargeting.candidates(_origin, facing, axis):
+				var offset: Vector2i = cell - _origin
+				assert_eq(absi(offset.x) + absi(offset.y), 1, "sempre un cardinale adiacente")
+
+
+func test_diagonal_facing_tie_goes_to_the_axis_of_the_last_movement() -> void:
+	var facing: Vector2 = Vector2(1.0, 1.0)
+	var horizontal: Array[Vector2i] = DigTargeting.candidates(_origin, facing, Vector2i.RIGHT)
+	var vertical: Array[Vector2i] = DigTargeting.candidates(_origin, facing, Vector2i.DOWN)
+	assert_eq(horizontal[0], _origin + Vector2i.RIGHT, "ultimo movimento orizzontale")
+	assert_eq(horizontal[1], _origin + Vector2i.DOWN)
+	assert_eq(vertical[0], _origin + Vector2i.DOWN, "ultimo movimento verticale")
+	assert_eq(vertical[1], _origin + Vector2i.RIGHT)
+	for corner: Vector2 in [Vector2(-1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+		var h: Array[Vector2i] = DigTargeting.candidates(_origin, corner, Vector2i.RIGHT)
+		var v: Array[Vector2i] = DigTargeting.candidates(_origin, corner, Vector2i.DOWN)
+		assert_eq((h[0] - _origin).y, 0, "orizzontale prima: %s" % corner)
+		assert_eq((v[0] - _origin).x, 0, "verticale prima: %s" % corner)
+
+
+func test_pick_skips_to_the_second_cardinal_when_the_first_is_open() -> void:
+	_model.set_terrain(_origin + Vector2i.DOWN, Terrain.ROCK_H2)
+	assert_eq(
+		DigTargeting.pick(_model, _origin, Vector2(1.0, 1.0), Vector2i.RIGHT),
+		_origin + Vector2i.DOWN,
+		"a destra è aperto: si scava sotto"
+	)
 
 
 func test_open_cell_ahead_does_not_pick_a_side_wall() -> void:
 	_model.set_terrain(_origin + Vector2i(0, 1), Terrain.ROCK_H2)
 	_model.set_terrain(_origin + Vector2i(0, -1), Terrain.ROCK_H2)
 	assert_eq(DigTargeting.pick(_model, _origin, Vector2.RIGHT), DigTargeting.NONE)
+
+
+func test_every_picked_cell_can_be_entered_after_digging_it() -> void:
+	## Nessuna tasca irraggiungibile: ogni cella scelta, una volta scavata, è percorribile.
+	for step: int in 72:
+		var facing: Vector2 = Vector2.RIGHT.rotated(TAU * step / 72.0)
+		for y: int in range(-3, 4):
+			for x: int in range(-3, 4):
+				_model.set_terrain(_origin + Vector2i(x, y), Terrain.ROCK_H2)
+		_model.set_terrain(_origin, Terrain.OPEN)
+		var target: Vector2i = DigTargeting.pick(_model, _origin, facing, Vector2i.RIGHT)
+		assert_ne(target, DigTargeting.NONE, "in roccia piena c'è sempre un bersaglio")
+		_model.dig(target)
+		var position: Vector2 = WorldParams.cell_center(_origin)
+		var direction: Vector2 = Vector2(target - _origin)
+		for i: int in 60:
+			position = GridCollision.move(
+				_model, position, Vector2(5.0, 3.0), direction.normalized() * 2.0
+			)
+		assert_eq(WorldParams.cell_of_point(position), target, "raggiunta (angolo %d)" % step)

@@ -10,6 +10,8 @@ extends Node2D
 signal cell_dug(cell: Vector2i)
 signal dig_impact(cell: Vector2i)
 signal dig_blocked(cell: Vector2i)
+signal extracted(cell: Vector2i, units: int)
+signal extract_blocked(cell: Vector2i)
 
 const FRAME_SIZE: Vector2i = Vector2i(24, 32)
 const FRAME_ANCHOR: Vector2 = Vector2(12.0, 31.0)
@@ -35,15 +37,31 @@ const LAMP_FLICKER: float = 0.08
 ## occlusori resterebbe altrimenti nero e la roccia vicina non si leggerebbe.
 const WALL_LIGHT_ENERGY: float = 0.6
 const WALL_LIGHT_SCALE: float = 0.62
+## Disturbo della lampada: profondità e frequenza (≤ 3 Hz, GDD §13).
+const DISTURB_DEPTH: float = 0.35
+const DISTURB_HZ: float = 2.0
 
 var world: WorldModel
 var input: PlayerInput = PlayerInput.new()
 var dig: DigSystem = DigSystem.new()
+var extract: ExtractSystem = ExtractSystem.new()
+var stats: PlayerStats = PlayerStats.new()
+var inventory: Inventory = Inventory.new()
+## Puntelli di equipaggiamento (restano al giocatore alla morte).
+var supports: int = PlayerState.START_SUPPORTS
+## Se true l'azione tenuta non scava né estrae (la usa un'altra interazione, es. lo zaino).
+var action_suppressed: bool = false
+## Se true la lampada non consuma (nessuna esplorazione: base, test).
+var lamp_on: bool = true
 var velocity: Vector2 = Vector2.ZERO
 var facing: Vector2 = Vector2.DOWN
 ## Se true la lampada non sfarfalla (accessibilità, GDD §13).
 var reduced_effects: bool = false
 var digging: bool = false
+## Asse dell'ultimo movimento (`RIGHT` orizzontale, `DOWN` verticale): spareggio (CX-29).
+var move_axis: Vector2i = Vector2i.RIGHT
+## Cella che lo scavo colpirebbe ora (evidenziata); `DigTargeting.NONE` se nessuna.
+var aim_cell: Vector2i = DigTargeting.NONE
 
 var _sprite: Sprite2D
 var _lamp: PointLight2D
@@ -51,6 +69,7 @@ var _wall_lamp: PointLight2D
 var _anim_time: float = 0.0
 var _last_dig_frame: int = -1
 var _clock: float = 0.0
+var _disturb_left: float = 0.0
 
 
 func _ready() -> void:
@@ -91,24 +110,74 @@ func advance(delta: float) -> void:
 	var move: Vector2 = input.get_move_vector()
 	if move != Vector2.ZERO:
 		facing = move
-	var held: bool = input.is_action_held()
+		if absf(move.x) > absf(move.y) + 0.001:
+			move_axis = Vector2i.RIGHT
+		elif absf(move.y) > absf(move.x) + 0.001:
+			move_axis = Vector2i.DOWN
+	var held: bool = input.is_action_held() and not action_suppressed
 	var origin_cell: Vector2i = WorldParams.cell_of_point(center())
-	var target: Vector2i = dig.target
-	if held:
-		target = DigTargeting.pick(world, origin_cell, facing)
+	aim_cell = DigTargeting.pick(world, origin_cell, facing, move_axis)
+	var extracting: bool = aim_cell != DigTargeting.NONE and world.has_intact_deposit(aim_cell)
+	var target: Vector2i = aim_cell if held else _retained_target(extracting)
 	digging = held and target != DigTargeting.NONE
-	var desired: Vector2 = Vector2.ZERO if digging else move
+	var desired: Vector2 = Vector2.ZERO if digging else move * inventory.speed_factor()
 	velocity = PlayerMotion.step_velocity(velocity, desired, input.is_running(), step)
 	if velocity != Vector2.ZERO:
 		var moved: Vector2 = GridCollision.move(world, center(), COLLIDER_HALF, velocity * step)
 		position = moved + Vector2(0.0, COLLIDER_LIFT)
+	_work(step, target, digging and extracting)
+	stats.update(step, lamp_on, false)
+	_animate(step, target)
+	_flicker(step)
+
+
+## Cella da mantenere come bersaglio a pulsante rilasciato (il progresso decade).
+func _retained_target(extracting: bool) -> Vector2i:
+	if extracting or extract.progress > 0.0:
+		return extract.target
+	return dig.target
+
+
+## Scavo o estrazione del bersaglio; l'altro sistema decade a pulsante rilasciato.
+func _work(step: float, target: Vector2i, extracting: bool) -> void:
+	if extracting:
+		dig.step(world, step, false, dig.target)
+		var units: int = extract.step(world, inventory, dig.max_hardness, step, true, target)
+		if units > 0:
+			extracted.emit(target, units)
+		elif extract.blocked:
+			extract_blocked.emit(target)
+		return
+	extract.step(world, inventory, dig.max_hardness, step, false, extract.target)
 	var finished: Vector2i = dig.step(world, step, digging, target)
 	if finished != DigTargeting.NONE:
 		cell_dug.emit(finished)
 	elif digging and dig.too_hard:
 		dig_blocked.emit(target)
-	_animate(step, target)
-	_flicker()
+
+
+## Disturbo della lampada (evento orrorifico): oscillazione lenta per `seconds` (≤ 2 Hz).
+func disturb(seconds: float) -> void:
+	if not reduced_effects:
+		_disturb_left = maxf(_disturb_left, seconds)
+
+
+## Livello di rumore prodotto (0..1) per la percezione delle creature (P-22).
+func noise_level() -> float:
+	if digging:
+		return 0.8
+	if velocity.length() < 1.0:
+		return 0.0
+	return 1.0 if input.is_running() else 0.3
+
+
+## Celle coperte dal collider (fino a 2×2) più quella dei piedi.
+func covered_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = GridCollision.covered_cells(center(), COLLIDER_HALF)
+	var feet: Vector2i = WorldParams.cell_of_point(position)
+	if not cells.has(feet):
+		cells.append(feet)
+	return cells
 
 
 ## Centro del collider (3 px sopra i piedi).
@@ -153,12 +222,20 @@ func _show_frame(row: int, column: int, flip: bool) -> void:
 	_sprite.offset = Vector2(-anchor_x, -FRAME_ANCHOR.y)
 
 
-func _flicker() -> void:
+func _flicker(delta: float) -> void:
+	# Raggio della lampada secondo l'Energia (P-14): mai spenta del tutto.
+	var factor: float = stats.lamp_factor()
+	_lamp.texture_scale = LAMP_SCALE * factor
+	_wall_lamp.texture_scale = WALL_LIGHT_SCALE * factor
 	if reduced_effects:
 		_lamp.energy = LAMP_ENERGY
 		_wall_lamp.energy = WALL_LIGHT_ENERGY
 		return
 	# Somma di due sinusoidi lente (≤ 2,3 Hz): nessun lampeggio oltre i 3 Hz (GDD §13).
 	var wave: float = 0.6 * sin(_clock * TAU * 1.3) + 0.4 * sin(_clock * TAU * 2.3 + 1.1)
-	_lamp.energy = LAMP_ENERGY * (1.0 + LAMP_FLICKER * wave)
-	_wall_lamp.energy = WALL_LIGHT_ENERGY * (1.0 + LAMP_FLICKER * wave)
+	var dip: float = 0.0
+	if _disturb_left > 0.0:
+		_disturb_left = maxf(0.0, _disturb_left - delta)
+		dip = DISTURB_DEPTH * (0.5 + 0.5 * sin(_clock * TAU * DISTURB_HZ))
+	_lamp.energy = LAMP_ENERGY * (1.0 + LAMP_FLICKER * wave - dip)
+	_wall_lamp.energy = WALL_LIGHT_ENERGY * (1.0 + LAMP_FLICKER * wave - dip)

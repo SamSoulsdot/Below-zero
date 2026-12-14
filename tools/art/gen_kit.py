@@ -16,6 +16,8 @@ import palette  # noqa: E402
 import tiles  # noqa: E402
 import player  # noqa: E402
 import props  # noqa: E402
+import extras  # noqa: E402
+import creature  # noqa: E402
 
 DEFAULT_OUT = os.path.normpath(os.path.join(HERE, "..", "..", "game", "assets", "art"))
 
@@ -24,6 +26,13 @@ ASSETS = (
     ("player", "player.png", "Protagonista 24x32, 6x6 fotogrammi; ancora (12,31); profilo Est (Ovest = specchio)"),
     ("dig_cracks", "dig_cracks.png", "Crepe di scavo, 3 stadi 16x16"),
     ("crystal", "crystal.png", "Cristalli ciano, 3 varianti 16x24; ancora (8,23)"),
+    ("deposits", "deposits.png", "Filoni 64x32: 4x2 tessere 16x16 trasparenti da sovrapporre alla parete; riga 0 filone intatto (ocra con scintillii a losanga), riga 1 esaurito = roccia sterile"),
+    ("debris", "debris.png", "Macerie di crollo 64x16: 4 varianti 16x16 opache"),
+    ("support", "support.png", "Puntello di legno 16x24; ancora (8,23)"),
+    ("backpack", "backpack.png", "Zaino a terra 16x16 con bagliore ambra a stella; ancora (8,15)"),
+    ("creature", "creature.png", "Creatura da imboscata 32x32, 6x5 fotogrammi; riga 0 agguato (2), 1 Sud (4), 2 Nord (4), 3 Est (4; Ovest = specchio), 4 telegraph (2) + attacco (2) verso Sud; ancora (16,31)"),
+    ("shade", "shade.png", "Sagoma ambigua 24x32, 4 livelli di dissolvenza a dither Bayer affiancati (96x32); alpha 0/255; ancora (12,31)"),
+    ("hud_icons", "hud_icons.png", "Icone HUD 4x2 16x16: salute, energia, peso, corsa, picconata, estrazione, zaino lasciato (freccia verso Est), suono senza fonte (freccia verso Est)"),
     ("light_lamp", "light_lamp.png", "Maschera PointLight2D lampada 320x320, 6 bande dither Bayer; fuori controllo palette"),
     ("light_glow", "light_glow.png", "Maschera alone 96x96, 3 bande dither Bayer; fuori controllo palette"),
 )
@@ -43,6 +52,11 @@ def generate(out_dir: str) -> None:
     wr("dig_cracks.png", cr.w, cr.h, cr.to_rgba())
     cs = props.crystals()
     wr("crystal.png", cs.w, cs.h, cs.to_rgba())
+    for fn, grid in (("deposits.png", extras.deposits()), ("debris.png", extras.debris()),
+                     ("support.png", extras.support()), ("backpack.png", extras.backpack()),
+                     ("creature.png", creature.build_creature()), ("shade.png", creature.build_shade()),
+                     ("hud_icons.png", extras.hud_icons())):
+        wr(fn, grid.w, grid.h, grid.to_rgba())
     wr("light_lamp.png", 320, 320, props.lamp())
     wr("light_glow.png", 96, 96, props.glow())
     with open(os.path.join(out_dir, "palette.gpl"), "w", newline="\n") as f:

@@ -8,6 +8,8 @@ extends RefCounted
 
 ## chunk → { indice di cella nel chunk → nuovo terreno }
 var _changes: Dictionary[Vector2i, Dictionary] = {}
+## chunk → { indice di cella nel chunk → nuovo valore di giacimento }
+var _deposit_changes: Dictionary[Vector2i, Dictionary] = {}
 var _dirty: bool = false
 
 
@@ -19,6 +21,31 @@ func record(cell: Vector2i, terrain: int) -> void:
 	var chunk_changes: Dictionary = _changes[key]
 	chunk_changes[WorldParams.local_index(cell)] = terrain
 	_dirty = true
+
+
+## Registra il nuovo valore del giacimento della cella (colpi rimasti o esaurito).
+func record_deposit(cell: Vector2i, value: int) -> void:
+	var key: Vector2i = WorldParams.chunk_of(cell)
+	if not _deposit_changes.has(key):
+		_deposit_changes[key] = {}
+	var chunk_changes: Dictionary = _deposit_changes[key]
+	chunk_changes[WorldParams.local_index(cell)] = value
+	_dirty = true
+
+
+## Modifiche ai giacimenti di un chunk: `{ indice → valore }`.
+func deposit_changes_for(key: Vector2i) -> Dictionary:
+	if _deposit_changes.has(key):
+		return _deposit_changes[key]
+	return {}
+
+
+## Numero di giacimenti modificati.
+func deposit_count() -> int:
+	var total: int = 0
+	for key: Vector2i in _deposit_changes:
+		total += _deposit_changes[key].size()
+	return total
 
 
 ## Modifiche di un chunk: `{ indice → terreno }` (vuoto se non ce ne sono).
@@ -46,13 +73,17 @@ func mark_clean() -> void:
 
 ## Forma serializzabile canonica: quartine `(chunk_x, chunk_y, indice, terreno)` ordinate.
 func to_packed() -> PackedInt32Array:
+	return _pack(_changes)
+
+
+static func _pack(changes: Dictionary[Vector2i, Dictionary]) -> PackedInt32Array:
 	var out: PackedInt32Array = PackedInt32Array()
-	var keys: Array[Vector2i] = _changes.keys()
+	var keys: Array[Vector2i] = changes.keys()
 	keys.sort_custom(
 		func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x),
 	)
 	for key: Vector2i in keys:
-		var chunk_changes: Dictionary = _changes[key]
+		var chunk_changes: Dictionary = changes[key]
 		var indices: Array = chunk_changes.keys()
 		indices.sort()
 		for index: int in indices:
@@ -61,6 +92,34 @@ func to_packed() -> PackedInt32Array:
 			out.append(index)
 			out.append(chunk_changes[index])
 	return out
+
+
+## Forma canonica dei giacimenti modificati: quartine come `to_packed`.
+func deposits_to_packed() -> PackedInt32Array:
+	return _pack(_deposit_changes)
+
+
+## Carica i giacimenti da `deposits_to_packed()`. False se i dati sono incoerenti.
+func load_deposits(data: PackedInt32Array) -> bool:
+	if data.size() % 4 != 0:
+		return false
+	var cells: int = WorldParams.CHUNK_SIZE * WorldParams.CHUNK_SIZE
+	var loaded: Dictionary[Vector2i, Dictionary] = {}
+	for i: int in range(0, data.size(), 4):
+		var key: Vector2i = Vector2i(data[i], data[i + 1])
+		var index: int = data[i + 2]
+		var value: int = data[i + 3]
+		var value_ok: bool = (
+			(value >= 0 and value <= ChunkData.DEPOSIT_MAX_HITS)
+			or value == ChunkData.DEPOSIT_EXHAUSTED
+		)
+		if index < 0 or index >= cells or not value_ok or not WorldParams.chunk_in_section(key):
+			return false
+		if not loaded.has(key):
+			loaded[key] = {}
+		loaded[key][index] = value
+	_deposit_changes = loaded
+	return true
 
 
 ## Ricostruisce lo store da `to_packed()`. Restituisce null se i dati sono incoerenti.
@@ -73,7 +132,7 @@ static func from_packed(data: PackedInt32Array) -> DeltaStore:
 		var index: int = data[i + 2]
 		var terrain: int = data[i + 3]
 		var key: Vector2i = Vector2i(data[i], data[i + 1])
-		var terrain_valid: bool = terrain >= Terrain.OPEN and terrain <= Terrain.RUBBLE
+		var terrain_valid: bool = terrain >= Terrain.OPEN and terrain <= Terrain.LAST
 		# Il bedrock non è mai una modifica valida (si otterrebbe uno spawn sigillato).
 		if index < 0 or index >= cells or not terrain_valid or terrain == Terrain.BEDROCK:
 			return null

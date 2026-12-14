@@ -1,0 +1,231 @@
+class_name CreatureActor
+extends Node2D
+## Vista e movimento della creatura da imboscata (GDD §5.11): collega `CreatureBrain` al
+## mondo. La creatura non è uccidibile e non è mai obbligatoria: sta in un nascondiglio
+## (la camera più vicina oltre `MIN_LAIR_DISTANCE` dalla partenza), reagisce a rumore e a
+## vista, annuncia l'attacco (telegraph ≥ 0,5 s) e si ritira alla luce diretta della lampada.
+## `narrative_role` resta indefinito (slot N non assegnati). Nessun testo, nessun audio.
+
+signal hit_player(damage: int)
+signal event_raised(event: StringName)
+
+const SPRITE_PATH: String = "res://assets/art/creature.png"
+const FRAME_SIZE: Vector2i = Vector2i(32, 32)
+const FRAME_ANCHOR: Vector2 = Vector2(16.0, 31.0)
+const COLUMNS: int = 6
+const AI_INTERVAL: float = 0.1
+const MAP_INTERVAL: float = 0.25
+const MIN_LAIR_DISTANCE: int = 36
+## Oltre questa distanza (px) dal giocatore la mappa di inseguimento non si ricalcola da ferma.
+const MAP_RANGE_PX: float = 320.0
+## Fuori da questa distanza dal giocatore, una creatura senza via per la tana vi rientra.
+const UNSEEN_DISTANCE_PX: float = 224.0
+## Raggio (px) della luce della lampada a Energia piena: metà del lato della texture.
+const LAMP_RADIUS_PX: float = 160.0
+## La luce «diretta» è quella puntata verso la creatura: entro questo semi-cono (coseno ≈ 56°).
+## Provvisorio: la lampada disegnata è circolare, la regola di gioco è direzionale (da valutare).
+const LIGHT_CONE_DOT: float = 0.55
+const ROW_IDLE: int = 0
+const ROW_DOWN: int = 1
+const ROW_UP: int = 2
+const ROW_SIDE: int = 3
+const ROW_ACTION: int = 4
+
+var def: CreatureDef = CreatureDef.ambusher()
+var brain: CreatureBrain = CreatureBrain.new()
+var world: WorldModel
+var state: int = CreatureBrain.State.DORMANT
+var telegraph_progress: float = 0.0
+
+var _sprite: Sprite2D
+var _chase_map: DistanceMap = DistanceMap.new()
+var _lair_map: DistanceMap = DistanceMap.new()
+var _lair_cell: Vector2i
+var _ai_clock: float = 0.0
+var _map_clock: float = 0.0
+var _anim: float = 0.0
+var _last_output: Dictionary = {}
+var _facing: Vector2 = Vector2.DOWN
+var _last_player_distance: float = 0.0
+
+
+## Nascondiglio deterministico: la camera più vicina alla partenza oltre `MIN_LAIR_DISTANCE`.
+static func lair_cell_for(layout: WorldLayout) -> Vector2i:
+	var best: Vector2i = layout.waypoints[layout.waypoints.size() - 1]
+	var best_distance: int = 1 << 30
+	for k: int in range(1, layout.waypoints.size()):
+		var offset: Vector2i = layout.waypoints[k] - layout.spawn_cell
+		var distance: int = offset.x * offset.x + offset.y * offset.y
+		if distance >= MIN_LAIR_DISTANCE * MIN_LAIR_DISTANCE and distance < best_distance:
+			best = layout.waypoints[k]
+			best_distance = distance
+	return best
+
+
+func _ready() -> void:
+	_sprite = Sprite2D.new()
+	_sprite.texture = load(SPRITE_PATH) as Texture2D
+	_sprite.hframes = COLUMNS
+	_sprite.vframes = 5
+	_sprite.centered = false
+	_sprite.offset = -FRAME_ANCHOR
+	add_child(_sprite)
+	_show(ROW_IDLE, 0, false)
+
+
+## Collega il mondo e posiziona la creatura nel nascondiglio.
+func setup(model: WorldModel) -> void:
+	world = model
+	_lair_cell = lair_cell_for(model.layout)
+	reset()
+
+
+## Riporta la creatura dormiente nel nascondiglio (partenza, morte del giocatore).
+func reset() -> void:
+	brain = CreatureBrain.new()
+	brain.setup(def, _lair_cell)
+	brain.set_distance_map(_chase_map)
+	position = WorldParams.cell_center(_lair_cell)
+	state = CreatureBrain.State.DORMANT
+	telegraph_progress = 0.0
+	_ai_clock = 0.0
+	_map_clock = 0.0
+	_lair_map.rebuild(_is_solid, _lair_cell)
+
+
+func lair_cell() -> Vector2i:
+	return _lair_cell
+
+
+## Quanto la lampada illumina la creatura (0..1): 0 senza linea di vista o fuori dal cono
+## verso cui guarda il giocatore (`facing`; vettore nullo = nessuna direzione, luce intorno).
+func light_on_creature(player_center: Vector2, lamp_factor: float, facing: Vector2) -> float:
+	# La luce di emergenza (Energia 0) serve a vedere, non è un'arma (P-14).
+	if lamp_factor <= PlayerStats.LAMP_FACTORS[PlayerStats.LAMP_FACTORS.size() - 1]:
+		return 0.0
+	var radius: float = LAMP_RADIUS_PX * lamp_factor
+	var distance: float = position.distance_to(player_center)
+	if distance >= radius or not _line_of_sight(player_center):
+		return 0.0
+	if facing != Vector2.ZERO and distance > 0.01:
+		var toward: Vector2 = (position - player_center) / distance
+		if toward.dot(facing.normalized()) < LIGHT_CONE_DOT:
+			return 0.0
+	return 1.0 - distance / radius
+
+
+## Avanza la simulazione. `player_center` in px, `noise` 0..1, `lamp_factor` dalla Energia.
+func advance(
+	delta: float, player_center: Vector2, noise: float, lamp_factor: float, facing: Vector2
+) -> void:
+	_ai_clock += delta
+	_map_clock += delta
+	_last_player_distance = position.distance_to(player_center)
+	if _map_clock >= MAP_INTERVAL:
+		_map_clock = 0.0
+		var near: bool = position.distance_to(player_center) <= MAP_RANGE_PX
+		if near or state != CreatureBrain.State.DORMANT:
+			_chase_map.rebuild(_is_solid, WorldParams.cell_of_point(player_center))
+		if state == CreatureBrain.State.RETREAT:
+			_lair_map.rebuild(_is_solid, _lair_cell)
+	if _ai_clock >= AI_INTERVAL:
+		var step: float = _ai_clock
+		_ai_clock = 0.0
+		_last_output = brain.tick(step, _brain_input(player_center, noise, lamp_factor, facing))
+		_apply_events(_last_output)
+		state = _last_output["state"]
+		telegraph_progress = _last_output["telegraph_progress"]
+	_move(delta)
+	_anim += delta
+	_animate()
+
+
+func _brain_input(
+	player_center: Vector2, noise: float, lamp_factor: float, facing: Vector2
+) -> Dictionary:
+	return {
+		"creature_pos": position,
+		"player_pos": player_center,
+		"noise": noise,
+		"light_on_creature": light_on_creature(player_center, lamp_factor, facing),
+		"player_has_line_of_sight": _line_of_sight(player_center),
+	}
+
+
+func _apply_events(output: Dictionary) -> void:
+	var events: Array = output["events"]
+	for event: StringName in events:
+		event_raised.emit(event)
+		if event == &"attack_hit":
+			hit_player.emit(output.get("damage", def.attack_damage))
+
+
+func _move(delta: float) -> void:
+	if _last_output.is_empty():
+		return
+	var target_cell: Vector2i = _last_output["move_target_cell"]
+	var speed: float = _last_output["speed_cells_per_s"]
+	if target_cell == CreatureBrain.NO_CELL or speed <= 0.0:
+		return
+	var here: Vector2i = WorldParams.cell_of_point(position)
+	# Verso la tana si segue il percorso, non la linea retta (le pareti la bloccano).
+	if state == CreatureBrain.State.RETREAT and here != _lair_cell:
+		var next: Vector2i = _lair_map.next_step(here)
+		if next == here:
+			# Nessun percorso noto (mappa locale): mai attraversare la roccia.
+			_handle_no_path()
+			return
+		target_cell = next
+	var goal: Vector2 = WorldParams.cell_center(target_cell)
+	var to_goal: Vector2 = goal - position
+	if to_goal.length() > 0.01:
+		_facing = to_goal
+	position += to_goal.limit_length(speed * WorldParams.CELL_PX * delta)
+
+
+## Senza via per la tana la creatura resta ferma; se il giocatore non la vede, rientra.
+func _handle_no_path() -> void:
+	if _last_player_distance > UNSEEN_DISTANCE_PX:
+		position = WorldParams.cell_center(_lair_cell)
+
+
+func _animate() -> void:
+	var attacking: bool = state == CreatureBrain.State.TELEGRAPH
+	if attacking:
+		var frame: int = 0 if telegraph_progress < 0.5 else 1
+		_show(ROW_ACTION, frame, false)
+		return
+	if state == CreatureBrain.State.ATTACK:
+		_show(ROW_ACTION, 2 + int(_anim * 8.0) % 2, false)
+		return
+	var moving: bool = (
+		state == CreatureBrain.State.CHASE
+		or state == CreatureBrain.State.RETREAT
+		or state == CreatureBrain.State.SEARCH and _last_output.get("speed_cells_per_s", 0.0) > 0.0
+	)
+	if not moving:
+		_show(ROW_IDLE, int(_anim * 1.5) % 2, false)
+		return
+	var frame_index: int = int(_anim * 8.0) % 4
+	if absf(_facing.x) > absf(_facing.y):
+		_show(ROW_SIDE, frame_index, _facing.x < 0.0)
+	elif _facing.y < 0.0:
+		_show(ROW_UP, frame_index, false)
+	else:
+		_show(ROW_DOWN, frame_index, false)
+
+
+func _show(row: int, column: int, flip: bool) -> void:
+	_sprite.frame = row * COLUMNS + column
+	_sprite.flip_h = flip
+	var anchor_x: float = FRAME_SIZE.x - 1.0 - FRAME_ANCHOR.x if flip else FRAME_ANCHOR.x
+	_sprite.offset = Vector2(-anchor_x, -FRAME_ANCHOR.y)
+
+
+func _is_solid(cell: Vector2i) -> bool:
+	return world.is_solid(cell)
+
+
+## Linea di vista sulla griglia tra la creatura e un punto.
+func _line_of_sight(point: Vector2) -> bool:
+	return GridCollision.line_clear(world, position, point)

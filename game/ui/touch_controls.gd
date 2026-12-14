@@ -22,6 +22,7 @@ var _stick_origin: Vector2 = Vector2.ZERO
 var _stick_pos: Vector2 = Vector2.ZERO
 var _action_index: int = -1
 var _run_index: int = -1
+var _place_index: int = -1
 
 
 func _ready() -> void:
@@ -50,6 +51,11 @@ func action_center() -> Vector2:
 ## Centro del pulsante di corsa.
 func run_center() -> Vector2:
 	return action_center() + Vector2(-button_diameter() * 0.95, button_diameter() * 0.55)
+
+
+## Centro del pulsante del puntello (sopra il pulsante di scavo).
+func place_center() -> Vector2:
+	return action_center() + Vector2(-button_diameter() * 0.2, -button_diameter() * 1.05)
 
 
 func stick_radius() -> float:
@@ -84,6 +90,9 @@ func _press(index: int, point: Vector2) -> void:
 	if _action_index == -1 and point.distance_to(action_center()) <= radius:
 		_action_index = index
 		input.touch_action = true
+	elif _place_index == -1 and point.distance_to(place_center()) <= radius * 0.85:
+		_place_index = index
+		input.touch_place = true
 	elif _run_index == -1 and point.distance_to(run_center()) <= radius:
 		_run_index = index
 		input.touch_run = true
@@ -99,6 +108,8 @@ func _release(index: int) -> void:
 	if index == _action_index:
 		_action_index = -1
 		input.touch_action = false
+	elif index == _place_index:
+		_place_index = -1
 	elif index == _run_index:
 		_run_index = -1
 		input.touch_run = false
@@ -117,6 +128,7 @@ func _draw() -> void:
 	var diameter: float = button_diameter()
 	_draw_button(action_center(), diameter, COLOR_ACTION, _action_index != -1, true)
 	_draw_button(run_center(), diameter * 0.78, COLOR_RUN, _run_index != -1, false)
+	_draw_support_button(place_center(), diameter * 0.66, _place_index != -1)
 	if _stick_index != -1:
 		draw_arc(
 			_stick_origin,
@@ -166,6 +178,32 @@ func _draw_button(center: Vector2, diameter: float, color: Color, active: bool, 
 				]
 			)
 			draw_polyline(points, glyph, _line_width())
+
+
+## Pulsante del puntello: simbolo di una trave con base (forma, non solo colore).
+func _draw_support_button(center: Vector2, diameter: float, active: bool) -> void:
+	var alpha: float = ACTIVE_ALPHA if active else IDLE_ALPHA
+	draw_circle(center, diameter * 0.5, _tint(COLOR_ACTION, alpha * 0.55))
+	draw_arc(
+		center, diameter * 0.5, 0.0, TAU, 48, _tint(COLOR_ACTION, alpha + 0.2), _line_width() * 0.6
+	)
+	var unit: float = diameter * 0.2
+	var glyph: Color = _tint(COLOR_ACTION, alpha + 0.35)
+	draw_line(
+		center + Vector2(0.0, -unit * 1.4), center + Vector2(0.0, unit * 1.4), glyph, _line_width()
+	)
+	draw_line(
+		center + Vector2(-unit, -unit * 1.4),
+		center + Vector2(unit, -unit * 1.4),
+		glyph,
+		_line_width()
+	)
+	draw_line(
+		center + Vector2(-unit, unit * 1.4),
+		center + Vector2(unit, unit * 1.4),
+		glyph,
+		_line_width()
+	)
 
 
 func _tint(color: Color, alpha: float) -> Color:

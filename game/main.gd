@@ -12,6 +12,9 @@ const SAVE_PATH: String = "user://saves/world_slot1.bzw"
 
 var world_root: WorldRoot
 var touch_controls: TouchControls
+var hud: Hud
+var settings_panel: SettingsPanel
+var settings: GameSettings = GameSettings.new()
 
 @onready var _container: SubViewportContainer = $WorldViewportContainer
 @onready var _viewport: SubViewport = $WorldViewportContainer/WorldViewport
@@ -26,16 +29,43 @@ func _ready() -> void:
 			ephemeral = true
 		elif arg.begins_with("--seed="):
 			seed_value = arg.trim_prefix("--seed=").to_int()
+	if not ephemeral:
+		settings = GameSettings.load_from(GameSettings.PATH)
 	world_root = WorldRoot.new()
 	world_root.configure(seed_value, "" if ephemeral else SAVE_PATH)
+	world_root.reduced_effects = settings.reduced_effects
 	_viewport.add_child(world_root)
 	touch_controls = TouchControls.new()
 	_ui_layer.add_child(touch_controls)
 	touch_controls.bind(world_root.player.input)
+	hud = Hud.new()
+	_ui_layer.add_child(hud)
+	hud.bind(world_root, touch_controls)
+	hud.set_hud_scale(settings.hud_scale)
+	UiStrings.install()
+	settings_panel = SettingsPanel.new()
+	settings_panel.save_path = "" if ephemeral else GameSettings.PATH
+	_ui_layer.add_child(settings_panel)
+	settings_panel.load_values(settings)
+	settings_panel.settings_changed.connect(_on_settings_changed)
+	settings_panel.visibility_toggled.connect(_on_settings_toggled)
+	world_root.apply_settings(settings)
 	get_window().size_changed.connect(_apply_scale)
 	_apply_scale()
 	if OS.is_debug_build():
 		print(BOOT_MARKER)
+
+
+func _on_settings_changed(changed: GameSettings) -> void:
+	settings = changed
+	hud.set_hud_scale(settings.hud_scale)
+	world_root.apply_settings(settings)
+	EventBus.setting_changed.emit(&"accessibility")
+
+
+## Il mondo resta in pausa mentre il pannello è aperto.
+func _on_settings_toggled(open: bool) -> void:
+	world_root.process_mode = Node.PROCESS_MODE_DISABLED if open else Node.PROCESS_MODE_INHERIT
 
 
 ## Ricalcola la scala intera del mondo per la finestra corrente.

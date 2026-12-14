@@ -18,7 +18,10 @@ import props  # noqa: E402
 
 ART = gen_kit.DEFAULT_OUT
 SPRITES = {"cave_tiles.png": (256, 192), "player.png": (144, 192),
-           "dig_cracks.png": (48, 16), "crystal.png": (48, 24)}
+           "dig_cracks.png": (48, 16), "crystal.png": (48, 24),
+           "deposits.png": (64, 32), "debris.png": (64, 16), "support.png": (16, 24),
+           "backpack.png": (16, 16), "creature.png": (192, 160), "shade.png": (96, 32),
+           "hud_icons.png": (64, 32)}
 LIGHTS = {"light_lamp.png": (320, 320), "light_glow.png": (96, 96)}
 
 fails = []
@@ -147,6 +150,72 @@ def main() -> int:
         cs = imgs["crystal.png"]
         for v in range(3):
             check(px(cs, v * 16 + 8, 23)[3] == 255, "crystal variante %d: pixel di ancora (8,23) non opaco" % v)
+
+    # nuovi asset
+    if "deposits.png" in imgs:
+        d = imgs["deposits.png"]
+        for r in range(2):
+            for v in range(4):
+                n, tot = region_alpha(d, v * 16, r * 16, 16, 16)
+                check(10 < n < tot * 0.6, "deposits r%d v%d: copertura inattesa (%d px)" % (r, v, n))
+        ochre = {palette.EARTH[4], palette.EARTH[5], palette.METAL[5]}
+        for v in range(4):
+            has = lambda row: any(px(d, v * 16 + x, row * 16 + y)[:3] in ochre  # noqa: E731
+                                  for y in range(16) for x in range(16) if px(d, v * 16 + x, row * 16 + y)[3])
+            check(has(0), "deposits: filone intatto %d senza tinta ocra" % v)
+            check(not has(1), "deposits: filone esaurito %d con tinte chiare" % v)
+        check(any(px(d, v * 16 + x, y)[:3] == palette.METAL[5] for v in range(4) for x in range(16) for y in range(16)),
+              "deposits: scintillii assenti")
+    if "debris.png" in imgs:
+        d = imgs["debris.png"]
+        for v in range(4):
+            n, tot = region_alpha(d, v * 16, 0, 16, 16)
+            check(n == tot, "debris variante %d non opaca" % v)
+        tiles_ = [b"".join(bytes(d[2][((y * 64) + v * 16) * 4:((y * 64) + v * 16 + 16) * 4]) for y in range(16)) for v in range(4)]
+        check(len(set(tiles_)) == 4, "debris: varianti non distinte")
+    if "support.png" in imgs:
+        check(px(imgs["support.png"], 8, 23)[3] == 255, "support: ancora (8,23) non opaca")
+    if "backpack.png" in imgs:
+        b = imgs["backpack.png"]
+        check(px(b, 8, 15)[3] == 255, "backpack: ancora (8,15) non opaca")
+        amb = [(x, y) for y in range(16) for x in range(16) if px(b, x, y)[:3] in set(palette.AMBER) and px(b, x, y)[3]]
+        check(len(amb) >= 9, "backpack: bagliore ambra troppo piccolo (%d px)" % len(amb))
+        check(all(y <= 4 for _x, y in amb), "backpack: ambra fuori dal bagliore")
+    if "creature.png" in imgs:
+        c = imgs["creature.png"]
+        used = [(0, 0), (0, 1)] + [(r, k) for r in (1, 2, 3, 4) for k in range(4)]
+        for r in range(5):
+            for k in range(6):
+                n, _t = region_alpha(c, k * 32, r * 32, 32, 32)
+                if (r, k) in used:
+                    check(n > 150, "creature r%d c%d quasi vuoto (%d px)" % (r, k, n))
+                else:
+                    check(n == 0, "creature r%d c%d dovrebbe essere trasparente" % (r, k))
+        for r, k in used:
+            check(px(c, k * 32 + 16, r * 32 + 31)[3] == 255, "creature r%d c%d: ancora (16,31) non opaca" % (r, k))
+        # niente tinte riservate: ambra/ciano esclusi
+        res = set(palette.AMBER) | set(palette.CYAN)
+        check(not any(px(c, x, y)[:3] in res and px(c, x, y)[3] for x in range(192) for y in range(160)),
+              "creature: usa ambra/ciano (riservati)")
+        def sil(r, k):
+            return {(x, y) for y in range(32) for x in range(32) if px(c, k * 32 + x, r * 32 + y)[3]}
+        check(len(sil(4, 0) ^ sil(4, 1)) >= 8, "creature: telegraph A/B troppo simili")
+        check(len(sil(4, 1) ^ sil(0, 0)) >= 30, "creature: telegraph vs agguato troppo simili")
+    if "shade.png" in imgs:
+        s_ = imgs["shade.png"]
+        counts = [region_alpha(s_, k * 24, 0, 24, 32)[0] for k in range(4)]
+        check(all(counts[i] < counts[i + 1] for i in range(3)), "shade: livelli non crescenti %s" % counts)
+        sets = [{(x, y) for y in range(32) for x in range(24) if px(s_, k * 24 + x, y)[3]} for k in range(4)]
+        check(all(sets[i] <= sets[i + 1] for i in range(3)), "shade: livelli non annidati")
+    if "hud_icons.png" in imgs:
+        h = imgs["hud_icons.png"]
+        shapes = []
+        for i in range(8):
+            x0, y0 = (i % 4) * 16, (i // 4) * 16
+            n, _t = region_alpha(h, x0, y0, 16, 16)
+            check(30 < n < 230, "hud_icons[%d]: copertura inattesa (%d px)" % (i, n))
+            shapes.append(frozenset((x, y) for y in range(16) for x in range(16) if px(h, x0 + x, y0 + y)[3]))
+        check(len(set(shapes)) == 8, "hud_icons: forme duplicate")
 
     # luci
     for name, levels in (("light_lamp.png", props.LAMP_LEVELS), ("light_glow.png", props.GLOW_LEVELS)):

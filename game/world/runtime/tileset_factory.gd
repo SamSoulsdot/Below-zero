@@ -15,7 +15,15 @@ const WALL_ROWS: int = 8
 const INSET_SIDE: float = 4.0
 const INSET_SOUTH: float = 6.0
 
+const DEBRIS_PATH: String = "res://assets/art/debris.png"
+const DEPOSITS_PATH: String = "res://assets/art/deposits.png"
+## Indici delle sorgenti nel TileSet delle pareti/pavimenti.
+const SOURCE_CAVE: int = 0
+const SOURCE_DEBRIS: int = 1
+
 static var _cached: TileSet = null
+static var _deposit_cached: TileSet = null
+static var _crack_cached: TileSet = null
 
 
 ## TileSet condiviso (creato alla prima richiesta).
@@ -44,6 +52,41 @@ static func _build() -> TileSet:
 			if row < WALL_ROWS:
 				var data: TileData = source.get_tile_data(coords, 0)
 				data.set_occluder(0, occluders[column])
+	# Macerie: quattro tessere opache; occlusore con tutti i lati aperti (maschera 15).
+	var debris: TileSetAtlasSource = TileSetAtlasSource.new()
+	debris.texture = load(DEBRIS_PATH) as Texture2D
+	debris.texture_region_size = Vector2i(WorldParams.CELL_PX, WorldParams.CELL_PX)
+	tile_set.add_source(debris, SOURCE_DEBRIS)
+	for column: int in ChunkTiler.DEBRIS_VARIANTS:
+		debris.create_tile(Vector2i(column, 0))
+		debris.get_tile_data(Vector2i(column, 0), 0).set_occluder(0, occluders[15])
+	return tile_set
+
+
+## TileSet dei giacimenti (`deposits.png`, 4×2 tessere, nessun occlusore).
+static func get_deposit_tileset() -> TileSet:
+	if _deposit_cached == null:
+		_deposit_cached = _overlay_tileset(load(DEPOSITS_PATH) as Texture2D, Vector2i(4, 2))
+	return _deposit_cached
+
+
+## TileSet delle crepe delle zone fragili (generato dal codice).
+static func get_crack_tileset() -> TileSet:
+	if _crack_cached == null:
+		_crack_cached = _overlay_tileset(OverlayTextures.fragile_cracks(), Vector2i(4, 1))
+	return _crack_cached
+
+
+static func _overlay_tileset(texture: Texture2D, grid: Vector2i) -> TileSet:
+	var tile_set: TileSet = TileSet.new()
+	tile_set.tile_size = Vector2i(WorldParams.CELL_PX, WorldParams.CELL_PX)
+	var source: TileSetAtlasSource = TileSetAtlasSource.new()
+	source.texture = texture
+	source.texture_region_size = Vector2i(WorldParams.CELL_PX, WorldParams.CELL_PX)
+	tile_set.add_source(source, 0)
+	for y: int in grid.y:
+		for x: int in grid.x:
+			source.create_tile(Vector2i(x, y))
 	return tile_set
 
 

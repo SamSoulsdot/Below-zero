@@ -1,6 +1,6 @@
 # BELOW ZERO — progetto Godot (`game/`)
 
-Stato: **M1** — primo prototipo giocabile (miniera procedurale, scavo, luci, touch, salvataggio), verificato **solo nel container** (headless + rendering software). Nessuna misura su dispositivo.
+Stato: **M1** (primo prototipo giocabile) più una **prima implementazione parziale di M2** (sopravvivenza, giacimenti, crolli, morte e zaino, una creatura, un evento orrorifico, HUD, accessibilità minima; elenco di ciò che manca in `docs/DEVELOPMENT_ROADMAP.md` §5.5), verificata **solo nel container** (headless + rendering software). Nessuna misura su dispositivo.
 Motore: **Godot 4.8-stable**, renderer **Compatibility**, GDScript tipizzato (`untyped_declaration` = errore).
 Regole: `.claude/rules/` e `docs/TECHNICAL_DESIGN.md`. Testi di gioco solo tramite chiavi di localizzazione.
 
@@ -55,11 +55,16 @@ $GODOT --path game -- --seed=1234       # altro mondo (stesso seed = stesso mond
 | Muoversi (360°) | WASD / frecce | joystick fluttuante: tocca a sinistra e trascina |
 | Scavare | E / Spazio (tenuto) | pulsante ambra (piccone) |
 | Correre | Maiusc | pulsante turchese (doppia freccia) |
-| Salvare / azzerare il mondo (solo build di debug) | F5 / F9 | — |
+| Estrarre da un giacimento / recuperare uno zaino lasciato | E / Spazio (tenuto, azione contestuale) | pulsante ambra |
+| Posare un puntello (davanti a sé) | Q | pulsante piccolo sopra il pulsante di scavo |
+| Impostazioni (effetti ridotti, scala HUD 80–150%) | clic sul pulsante a tre barre | pulsante a tre barre in alto a destra |
+| Salvare / azzerare il mondo / evento orrorifico (solo build di debug) | F5 / F9 / F6 | — |
 
 Il personaggio scava la cella davanti a sé (la direzione è l'ultima di movimento); tenendo premuto lo scavo resta
 fermo e orienta lo sguardo con lo stick. Il piccone base scava le durezze H1–H3; H4 produce scintille («troppo duro»).
-Il salvataggio automatico avviene ogni ~20 s se ci sono modifiche, in pausa/perdita del focus e alla chiusura.
+Il salvataggio automatico avviene ogni ≈3 minuti [B-18], a ogni evento importante (morte, crollo, puntello, recupero dello zaino), in pausa/perdita del focus e alla chiusura (formato 2: mondo modificato, giacimenti esauriti, statistiche, zaino, zaini lasciati, puntelli).
+
+Giocare M2: i giacimenti (vene ocra con scintillii) si estraggono tenendo premuta l'azione davanti a essi; le zone con crepe sul pavimento sono **fragili** (scavare vicino provoca un crollo dopo un avviso di 3 s: i puntelli lo evitano); se Salute arriva a 0 si torna alla base e lo zaino resta nel punto della morte (freccia al bordo dello schermo, tenere premuto l'azione sullo zaino per recuperarlo); la creatura alta nella camera lontana si ritira se la lampada la illumina (cono verso cui si guarda) e colpisce dopo un annuncio di 0,7 s.
 
 Screenshot di uno scenario automatico (cammino, scavo a stadi, cristalli; rendering **software**, non indica le prestazioni):
 
@@ -76,7 +81,7 @@ Il kit grafico (`assets/art/`) è prodotto da `tools/art/` (`python3 tools/art/g
 `core/` (autoload `Game`, `EventBus`; `Rng`, `ViewScale`) · `world/gen/` (generazione pura e validatore) · `world/runtime/`
 (`WorldModel`, `ChunkData`, delta, salvataggio, collisioni, viste dei chunk, tileset) · `world/fx/` (effetti di scavo) ·
 `world/world_root.gd` (grafo di nodi, luci, autosalvataggio) · `player/` (input, cinematica, scavo, camera, `Player`) ·
-`ui/` (controlli touch) · `shaders/` (post-elaborazione) · `assets/art/` · `tests/` (unit, fixtures, integration).
+`ui/` (controlli touch, HUD, pannello impostazioni) · `systems/` (statistiche, zaino, crolli, zaini lasciati, tensione) · `creatures/` (cervello, mappa di distanze, attore) · `shaders/` (post-elaborazione) · `assets/art/` · `tests/` (unit, fixtures, integration).
 Le altre cartelle di `docs/TECHNICAL_DESIGN.md` §2.5 contengono solo `.gitkeep`.
 
 `main.tscn`: `SubViewportContainer` (NEAREST, scala intera `k` da `ViewScale`, P-01) con `SubViewport` dove vive
@@ -88,6 +93,6 @@ Le altre cartelle di `docs/TECHNICAL_DESIGN.md` §2.5 contengono solo `.gitkeep`
 - Nessuna misura su dispositivo; ogni prestazione resta «non eseguita» (spike S1–S10). I tempi misurati nel container
   (generazione ≈6 ms/chunk, costruzione vista ≈3 ms/chunk headless) **non** valgono per un telefono.
 - Controlli touch verificati con eventi simulati e con il mouse emulato, **non** su touchscreen reale.
-- Nessun audio, nessun menu, nessun HUD testuale, nessuna creatura: fuori dal perimetro di M1.
+- **Nessun audio**, nessun menu principale; scena narrativa, due livelli, connettore verticale e mini-piano di 25 nodi **non implementati**; la creatura non è salvata. Tutti i valori di bilanciamento (B-xx) sono provvisori. Q-24 (luce direzionale vs lampada circolare) e Q-25 (scavo di un giacimento intatto, P-35) sono aperte.
 - Una sola sezione di mondo (4×6 chunk = 128×192 celle) per il prototipo; le viste dei chunk non usano ancora un pool.
-- Sfarfallio della lampada ≤ 2,3 Hz con interruttore `reduced_effects` (non ancora esposto in un menu impostazioni).
+- Sfarfallio della lampada ≤ 2,3 Hz; effetti ridotti e scala HUD si cambiano dal pannello impostazioni (salvati in `user://settings.cfg`); i volumi separati non esistono (nessun audio).

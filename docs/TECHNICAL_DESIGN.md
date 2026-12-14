@@ -442,7 +442,7 @@ ChunkDelta {
 ## 9. Sistema di scavo e collisioni
 
 ### 9.1 Scelta della bersaglio [P-35]
-Per l'azione contestuale: dal centro del giocatore, direzione di sguardo `d` (quantizzata a 8 direzioni); candidati = cella in `d` a distanza 1, poi i due vicini cardinali più vicini a `d`; si sceglie la prima **solida non indistruttibile** (o con deposito). Il bersaglio è evidenziato prima dell'azione.
+Per l'azione contestuale: **cardinali prima** (GDD §5.4, CX-29 risolta il 2026-12-13). Dal centro del giocatore, direzione di sguardo `d`: sono candidati solo i vicini **cardinali** che stanno davanti a `d` (prodotto scalare > 0,1), dal più allineato al meno, al massimo due; a parità (sguardo diagonale) vince quello sull'**asse dell'ultimo movimento**. Una cella diagonale non è mai un bersaglio (scavata da sola sarebbe una tasca irraggiungibile). Si sceglie il primo candidato **solido non indistruttibile** (o con deposito). Il bersaglio è evidenziato prima dell'azione e la cella evidenziata è quella scavata.
 
 ### 9.2 Logica
 `DigSystem.begin(cell)` calcola `t = base_time(hardness) / tool.power` (la difficoltà *non* altera il tempo di scavo, solo tassi, danni e rese). Avanzamento solo con `GameClock`; interruzione se il bersaglio cambia; progresso residuo decade in ~1 s.

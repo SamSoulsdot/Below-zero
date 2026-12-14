@@ -28,6 +28,9 @@ func get_chunk(key: Vector2i) -> ChunkData:
 	var changes: Dictionary = deltas.changes_for(key)
 	for index: int in changes:
 		data.terrain[index] = changes[index]
+	var deposit_changes: Dictionary = deltas.deposit_changes_for(key)
+	for index: int in deposit_changes:
+		data.deposit[index] = deposit_changes[index]
 	_chunks[key] = data
 	return data
 
@@ -50,6 +53,35 @@ func decor_at(cell: Vector2i) -> int:
 	if not WorldParams.chunk_in_section(key):
 		return ChunkData.DECOR_NONE
 	return get_chunk(key).decor[WorldParams.local_index(cell)]
+
+
+## Giacimento della cella: 0 nessuno, colpi rimasti, o `ChunkData.DEPOSIT_EXHAUSTED`.
+func deposit_at(cell: Vector2i) -> int:
+	var key: Vector2i = WorldParams.chunk_of(cell)
+	if not WorldParams.chunk_in_section(key):
+		return ChunkData.DEPOSIT_NONE
+	return get_chunk(key).deposit[WorldParams.local_index(cell)]
+
+
+## True se la cella contiene un giacimento ancora sfruttabile (non esaurito).
+func has_intact_deposit(cell: Vector2i) -> bool:
+	var value: int = deposit_at(cell)
+	return value > ChunkData.DEPOSIT_NONE and value <= ChunkData.DEPOSIT_MAX_HITS
+
+
+## Imposta lo stato del giacimento (colpi rimasti o esaurito) e lo registra nel delta.
+func set_deposit(cell: Vector2i, value: int) -> void:
+	var key: Vector2i = WorldParams.chunk_of(cell)
+	if not WorldParams.chunk_in_section(key):
+		return
+	get_chunk(key).deposit[WorldParams.local_index(cell)] = value
+	deltas.record_deposit(cell, value)
+	cell_changed.emit(cell, terrain_at(cell))
+
+
+## True se la cella è in geologia fragile (rischio di crollo).
+func is_fragile(cell: Vector2i) -> bool:
+	return FragileZones.is_fragile(layout, cell)
 
 
 ## Scava una cella di roccia diggabile: diventa detriti, registra il delta. False se non scavabile.

@@ -14,6 +14,8 @@ var touch_vector: Vector2 = Vector2.ZERO
 ## Stato dei pulsanti virtuali di corsa e azione/scavo.
 var touch_run: bool = false
 var touch_action: bool = false
+## Impostato dal pulsante virtuale del puntello; azzerato da `consume_place`.
+var touch_place: bool = false
 
 
 ## Direzione di movimento richiesta, con lunghezza 0..1 (0 dentro la zona morta).
@@ -36,3 +38,11 @@ func is_action_held() -> bool:
 ## True se il pulsante di azione è stato premuto in questo frame.
 func is_action_just_pressed() -> bool:
 	return Input.is_action_just_pressed(&"action")
+
+
+## Impulso «posa un puntello» (tasto o pulsante virtuale): vero una sola volta per pressione.
+func consume_place() -> bool:
+	if touch_place:
+		touch_place = false
+		return true
+	return Input.is_action_just_pressed(&"place")

@@ -7,7 +7,7 @@ extends RefCounted
 ## il caricamento ricade su `path.bak`. Nessuna dipendenza da nodi o dalla rete.
 
 const MAGIC: String = "BZW1"
-const FORMAT_VERSION: int = 1
+const FORMAT_VERSION: int = 2
 const CHECKSUM_BYTES: int = 32
 
 
@@ -17,14 +17,21 @@ static func save(
 	world_seed: int,
 	deltas: DeltaStore,
 	player_position: Vector2,
+	state: PlayerState = null,
 ) -> Error:
+	var snapshot: PlayerState = state if state != null else PlayerState.new()
 	var payload: Dictionary = {
 		"magic": MAGIC,
 		"format": FORMAT_VERSION,
 		"gen_version": WorldParams.GEN_VERSION,
 		"seed": world_seed,
 		"delta": deltas.to_packed(),
+		"deposits": deltas.deposits_to_packed(),
 		"player": player_position,
+		"stats": snapshot.stats.to_dict(),
+		"inventory": snapshot.inventory.to_packed(),
+		"backpacks": snapshot.backpacks.to_packed(),
+		"supports": snapshot.supports,
 	}
 	var body: PackedByteArray = var_to_bytes(payload)
 	var blob: PackedByteArray = _checksum(body)
@@ -134,16 +141,70 @@ static func _parse(body: PackedByteArray) -> Dictionary:
 	var packed: Variant = payload.get("delta")
 	var player: Variant = payload.get("player")
 	var types_ok: bool = (
-		packed is PackedInt32Array and player is Vector2 and payload.get("seed") is int
+		packed is PackedInt32Array
+		and player is Vector2
+		and payload.get("seed") is int
+		and _position_valid(player)
 	)
 	if not header_ok:
 		return {"ok": false, "reason": "version"}
 	if not types_ok:
 		return {"ok": false, "reason": "corrupt"}
-	var store: DeltaStore = DeltaStore.from_packed(packed)
-	if store == null:
-		return {"ok": false, "reason": "corrupt"}
-	return {"ok": true, "seed": payload["seed"], "delta": store, "player": player}
+	return _build_result(payload)
+
+
+## Mondo modificato e stato del giocatore; `corrupt` se qualcosa non è coerente.
+static func _build_result(payload: Dictionary) -> Dictionary:
+	var corrupt: Dictionary = {"ok": false, "reason": "corrupt"}
+	var store: DeltaStore = DeltaStore.from_packed(payload.get("delta"))
+	var deposits: Variant = payload.get("deposits")
+	if store == null or not deposits is PackedInt32Array or not store.load_deposits(deposits):
+		return corrupt
+	var state: PlayerState = _parse_state(payload)
+	if state == null:
+		return corrupt
+	return {
+		"ok": true,
+		"seed": payload["seed"],
+		"delta": store,
+		"player": payload["player"],
+		"state": state,
+	}
+
+
+## True se la posizione è finita e dentro la sezione.
+static func _position_valid(point: Vector2) -> bool:
+	var limit: Vector2 = Vector2(WorldParams.SECTION_CELLS * WorldParams.CELL_PX)
+	return (
+		is_finite(point.x)
+		and is_finite(point.y)
+		and point.x >= 0.0
+		and point.y >= 0.0
+		and point.x < limit.x
+		and point.y < limit.y
+	)
+
+
+## Ricostruisce lo stato del giocatore; null se un campo manca o non è valido.
+static func _parse_state(payload: Dictionary) -> PlayerState:
+	var stats_raw: Variant = payload.get("stats")
+	var inventory_raw: Variant = payload.get("inventory")
+	var backpacks_raw: Variant = payload.get("backpacks")
+	var supports: Variant = payload.get("supports")
+	if not stats_raw is Dictionary or not inventory_raw is PackedInt32Array:
+		return null
+	if not backpacks_raw is PackedInt32Array or not supports is int:
+		return null
+	if supports < 0 or supports > PlayerState.MAX_SUPPORTS:
+		return null
+	var state: PlayerState = PlayerState.new()
+	state.stats = PlayerStats.from_dict(stats_raw)
+	state.inventory = Inventory.from_packed(inventory_raw)
+	state.backpacks = BackpackStore.from_packed(backpacks_raw)
+	state.supports = supports
+	if state.stats == null or state.inventory == null or state.backpacks == null:
+		return null
+	return state
 
 
 static func _checksum(body: PackedByteArray) -> PackedByteArray:

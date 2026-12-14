@@ -10,6 +10,9 @@ extends RefCounted
 const ROW_FLOOR: int = 8
 const ROW_RUBBLE: int = 9
 const ROW_FLOOR_AO: int = 10
+## Riga convenzionale (fuori dall'atlante) delle macerie di crollo: tessere di `debris.png`.
+const ROW_DEBRIS: int = 100
+const DEBRIS_VARIANTS: int = 4
 const NO_TILE: Vector2i = Vector2i(-1, -1)
 const SALT_VARIANT: int = 0x2001
 
@@ -33,6 +36,8 @@ static func mask4(north: bool, east: bool, south: bool, west: bool) -> int:
 
 ## Tessera di parete per una cella solida; `open_mask` = vicini aperti.
 static func wall_tile(terrain: int, open_mask: int, variant_hash: int) -> Vector2i:
+	if terrain == Terrain.DEBRIS:
+		return Vector2i(variant_hash % DEBRIS_VARIANTS, ROW_DEBRIS)
 	return Vector2i(open_mask, material_of(terrain) * 2 + (variant_hash & 1))
 
 
@@ -129,3 +134,12 @@ static func tiles_for_cell(world: WorldModel, cell: Vector2i) -> Dictionary:
 		"floor": floor_tile(terrain, mask4(north, east, south, west), hash_value),
 		"wall": NO_TILE,
 	}
+
+
+## Tessera del giacimento in `deposits.png` (4 colonne × 2 righe): riga 0 intatto, riga 1
+## esaurito (roccia sterile). `NO_TILE` se la cella non ha giacimento.
+static func deposit_tile(deposit_value: int, variant_hash: int) -> Vector2i:
+	if deposit_value == ChunkData.DEPOSIT_NONE:
+		return NO_TILE
+	var row: int = 1 if deposit_value == ChunkData.DEPOSIT_EXHAUSTED else 0
+	return Vector2i(variant_hash % 4, row)

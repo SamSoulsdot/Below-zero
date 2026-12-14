@@ -5,7 +5,7 @@ extends RefCounted
 ## Cambiare un valore che entra nella generazione richiede di incrementare
 ## `GEN_VERSION` (TECHNICAL_DESIGN §6.9) e di rigenerare gli hash golden dei test.
 
-const GEN_VERSION: int = 1
+const GEN_VERSION: int = 2
 const DEFAULT_SEED: int = 20261213
 
 ## Lato di un chunk in celle (P-05) e di una cella in pixel logici (ART §2.1).

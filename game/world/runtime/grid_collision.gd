@@ -69,3 +69,24 @@ static func _move_axis(
 		return Vector2(center.x, edge_down * cell_size - half.y - EPSILON)
 	var edge_up: int = floori((target.y - half.y) / cell_size)
 	return Vector2(center.x, (edge_up + 1) * cell_size + half.y + EPSILON)
+
+
+## True se nessuna cella solida si trova sul segmento tra i due punti (campionato a 4 px).
+static func line_clear(world: WorldModel, from: Vector2, to: Vector2) -> bool:
+	var steps: int = maxi(int(from.distance_to(to) / 4.0), 1)
+	for i: int in range(1, steps):
+		var sample: Vector2 = from.lerp(to, float(i) / float(steps))
+		if world.is_solid(WorldParams.cell_of_point(sample)):
+			return false
+	return true
+
+
+## Celle coperte dal rettangolo di centro `center` e mezze misure `half`.
+static func covered_cells(center: Vector2, half: Vector2) -> Array[Vector2i]:
+	var low: Vector2i = WorldParams.cell_of_point(center - half)
+	var high: Vector2i = WorldParams.cell_of_point(center + half - Vector2(EPSILON, EPSILON))
+	var cells: Array[Vector2i] = []
+	for y: int in range(low.y, high.y + 1):
+		for x: int in range(low.x, high.x + 1):
+			cells.append(Vector2i(x, y))
+	return cells

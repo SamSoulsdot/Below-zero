@@ -246,3 +246,40 @@ func test_seeds_outside_32_bits_still_reload() -> void:
 		tree.root.remove_child(node)
 		node.free()
 	WorldSave.delete(path)
+
+
+func test_highlighted_cell_is_the_one_that_gets_dug() -> void:
+	await _boot()
+	var origin: Vector2i = _flat_corridor()
+	var wall: Vector2i = origin + Vector2i(2, 0)
+	_world.player.input.touch_vector = Vector2.RIGHT
+	_step(90)
+	_world.player.input.touch_vector = Vector2.ZERO
+	_step(2)
+	_world.marker.show_target(_world.player.aim_cell, false)
+	assert_eq(_world.player.aim_cell, wall, "il giocatore mira alla parete davanti")
+	assert_eq(_world.marker.target_cell(), wall, "il marcatore la evidenzia")
+	_world.player.input.touch_action = true
+	_step(3)
+	assert_eq(
+		_world.player.dig.target, _world.marker.target_cell(), "si scava ciò che è evidenziato"
+	)
+	_step(60)
+	_world.player.input.touch_action = false
+	assert_eq(
+		_world.model.terrain_at(wall), Terrain.RUBBLE, "e proprio quella cella è stata scavata"
+	)
+
+
+func test_last_movement_axis_follows_the_dominant_input_component() -> void:
+	await _boot()
+	_world.player.input.touch_vector = Vector2(0.2, 1.0)
+	_step(2)
+	assert_eq(_world.player.move_axis, Vector2i.DOWN)
+	_world.player.input.touch_vector = Vector2(1.0, 0.2)
+	_step(2)
+	assert_eq(_world.player.move_axis, Vector2i.RIGHT)
+	_world.player.input.touch_vector = Vector2(1.0, 1.0)
+	_step(2)
+	assert_eq(_world.player.move_axis, Vector2i.RIGHT, "una diagonale pura non cambia l'asse")
+	_world.player.input.touch_vector = Vector2.ZERO
