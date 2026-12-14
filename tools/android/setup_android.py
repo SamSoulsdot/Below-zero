@@ -9,8 +9,8 @@ Uso:
 lo SHA-512 (fissato qui sotto, da SHA512-SUMS.txt della release) ed estrae in
 ~/.local/share/godot/export_templates/4.8.stable/ solo i file Android.
 
-`env`: crea una chiave di debug EFFIMERA (keytool; password convenzionale di debug, non
-un segreto) e scrive in editor_settings-4.8.tres i percorsi di JDK, SDK e keystore.
+`env`: usa la chiave di debug EFFIMERA del runner (se manca la crea con keytool; password
+convenzionale di debug, non un segreto; su un runner pulito Godot l'ha già creata) e scrive in editor_settings-4.8.tres i percorsi di JDK, SDK e keystore.
 Nessuna chiave o segreto entra nel repository. Python 3 standard.
 """
 import argparse

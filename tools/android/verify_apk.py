@@ -52,6 +52,12 @@ def parse_orientation(xmltree: str) -> str | None:
     return m.group(1).strip("\"'") if m else None
 
 
+def parse_xml_int(xmltree: str, attr: str) -> int | None:
+    """Valore intero (decimale o 0x…) di un attributo android:<attr> nel dump xmltree."""
+    m = re.search(rf"{attr}\S*?=(?:\(type 0x\w+\))?(0x[0-9a-fA-F]+|\d+)", xmltree)
+    return int(m.group(1), 0) if m else None
+
+
 def is_portrait(value: str | None) -> bool:
     return value in ("1", "0x1", "portrait")
 
@@ -115,9 +121,15 @@ def main() -> int:
     info = parse_badging(out) if code == 0 else {}
     check("aapt2 dump badging", code == 0 and bool(info), "" if info else out[-300:])
     check("package ID", info.get("package") == a.package, f"{info.get('package')} (atteso {a.package})")
-    check("minSdk >= 24", info.get("min_sdk", 0) >= 24, f"{info.get('min_sdk')}")
-    check("OpenGL ES 3.0 richiesto (Compatibility)", info.get("gl_es", 0) >= 0x30000, f"{info.get('gl_es')}")
     code, tree = run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", a.apk])
+    min_sdk = info.get("min_sdk") or (parse_xml_int(tree, "minSdkVersion") if code == 0 else None)
+    gl_es = info.get("gl_es") or (parse_xml_int(tree, "glEsVersion") if code == 0 else None)
+    if min_sdk is None or gl_es is None:
+        print("  --- badging (prime righe) ---\n" + "\n".join(out.splitlines()[:12]))
+        print("  --- xmltree (righe con sdk/gl) ---\n" + "\n".join(
+            ln for ln in tree.splitlines() if re.search(r"[sS]dk|glEs", ln)))
+    check("minSdk >= 24", (min_sdk or 0) >= 24, f"{min_sdk}")
+    check("OpenGL ES 3.0 richiesto (Compatibility)", (gl_es or 0) >= 0x30000, f"{gl_es and hex(gl_es)}")
     orient = parse_orientation(tree) if code == 0 else None
     check("orientamento portrait", is_portrait(orient), f"screenOrientation={orient}")
 

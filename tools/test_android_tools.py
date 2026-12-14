@@ -36,6 +36,15 @@ class AndroidToolsTest(unittest.TestCase):
         self.assertTrue(verify_apk.is_portrait(verify_apk.parse_orientation('A: android:screenOrientation(0x0101001e)="portrait"')))
         self.assertTrue(verify_apk.is_portrait(verify_apk.parse_orientation("A: android:screenOrientation(0x0101001e)=1")))
 
+    def test_xml_ints(self):
+        tree = (
+            "A: http://schemas.android.com/apk/res/android:minSdkVersion(0x0101020c)=24\n"
+            "A: http://schemas.android.com/apk/res/android:glEsVersion(0x01010281)=(type 0x11)0x30000\n"
+        )
+        self.assertEqual(verify_apk.parse_xml_int(tree, "minSdkVersion"), 24)
+        self.assertEqual(verify_apk.parse_xml_int(tree, "glEsVersion"), 0x30000)
+        self.assertIsNone(verify_apk.parse_xml_int(tree, "nulla"))
+
     def test_merge_settings_keeps_other_keys(self):
         old = '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nfoo/bar = 1\nexport/android/android_sdk_path = "x"\n'
         new = setup_android.merge_settings(old, setup_android.settings_text("/j", "/s", "/k"))
