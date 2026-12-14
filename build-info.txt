@@ -1,0 +1,8 @@
+commit: d6a84172afe430f780c69abc77d3b032ee9b73a8
+ref: claude/happy-hopper-tyungl
+run: 49240705555
+godot: 4.8.stable.official.6b1d9928d
+java: openjdk version "17.0.21.1" 2026-11-17
+build-tools: 36.1.0  platform: android-36
+package: com.belowzero.game.debug
+size_bytes: 27647334

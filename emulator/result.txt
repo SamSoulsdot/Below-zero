@@ -1,0 +1,6 @@
+Performing Streamed Install
+Success
+OK   installazione
+OK   processo vivo (pid 2332)
+OK   marcatore di avvio nel logcat
+OK   nessun crash/ANR/errore di script

@@ -1,0 +1,87 @@
+{
+  "apk": "below-zero-debug-arm64.apk",
+  "size": 27647334,
+  "sha256": "35523ebe42a96566adef79f1237ac33b7a7e269d390f4d966c87aee28417d442",
+  "info": {
+    "package": "com.belowzero.game.debug",
+    "version_code": "1",
+    "version_name": "0.2.8-m2-parziale",
+    "target_sdk": 36,
+    "native_code": [
+      "arm64-v8a"
+    ]
+  },
+  "checks": [
+    {
+      "name": "file presente e non vuoto",
+      "passed": true,
+      "detail": "27647334 byte, sha256 35523ebe42a96566…"
+    },
+    {
+      "name": "integrità ZIP (CRC di ogni voce)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "voce AndroidManifest.xml",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "voce classes.dex",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "ABI native incluse",
+      "passed": true,
+      "detail": "trovate ['arm64-v8a'], attese ['arm64-v8a']"
+    },
+    {
+      "name": "project.binary presente",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "renderer gl_compatibility nel progetto esportato",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "aapt2 dump badging",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "package ID",
+      "passed": true,
+      "detail": "com.belowzero.game.debug (atteso com.belowzero.game.debug)"
+    },
+    {
+      "name": "minSdk >= 24",
+      "passed": true,
+      "detail": "24"
+    },
+    {
+      "name": "OpenGL ES 3.0 richiesto (Compatibility)",
+      "passed": true,
+      "detail": "0x30000"
+    },
+    {
+      "name": "orientamento portrait",
+      "passed": true,
+      "detail": "screenOrientation=1"
+    },
+    {
+      "name": "firma valida (apksigner verify)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "schema di firma v2 o superiore",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "failed": []
+}
