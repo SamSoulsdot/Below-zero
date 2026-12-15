@@ -11,8 +11,17 @@ extends RefCounted
 ## ingombri non si sovrappongono mai (e restano dentro la sezione): se due nodi sono così
 ## vicini che i moduli si toccherebbero, quello assegnato dopo si ritaglia (`ModulePlacement.area`)
 ## lasciando intatto il proprio centro; i moduli minori invece si saltano.
+##
+## Il parametro `gen` sceglie l'insieme di moduli (`ModuleLibrary`): con 4 (predefinito) il
+## risultato è quello congelato di gen 4; con >= 5 il pool comprende i moduli nuovi, gli oggetti
+## interagibili e una quota maggiore di moduli minori (`MINOR_PERCENT_OBJECTS`).
 
 const MINOR_PERCENT: int = 40
+## Gen_version >= 5: più moduli minori per livello (e più varietà nel pool).
+const MINOR_PERCENT_OBJECTS: int = 55
+## Gen_version >= 5: camere ordinarie che restano senza modulo per ogni livello, così i
+## nascondigli (`SecretPlanner`) hanno dove attaccare il cunicolo.
+const SECRET_RESERVE: int = 3
 const SALT_LIGHT_ORDER: int = 0x2201
 const SALT_LANDMARK: int = 0x2202
 const SALT_MIRROR: int = 0x2203
@@ -41,25 +50,27 @@ class Result:
 
 
 ## Assegna moduli e temi a tutti i nodi del piano.
-static func assign_plan(plan: WorldPlan) -> Result:
+static func assign_plan(plan: WorldPlan, gen: int = WorldParams.MODULES_GEN_VERSION) -> Result:
 	var result: Result = Result.new()
-	var preferred: Dictionary[int, ModuleDef] = preferred_landmarks(plan)
+	var preferred: Dictionary[int, ModuleDef] = preferred_landmarks(plan, gen)
 	for node: PlanNode in plan.nodes:
 		result.node_themes[node.id] = _base_theme(plan, node, preferred)
 	var used: Dictionary[StringName, bool] = {}
 	for level: int in WorldPlan.LEVEL_COUNT:
 		var nodes: Array[PlanNode] = plan.nodes_of_level(level)
 		var on_level: Array[ModulePlacement] = []
-		_place_fixed(plan, nodes, on_level)
-		_place_landmarks(plan, nodes, preferred, used, on_level, result)
-		_place_minors(plan, nodes, on_level, result)
+		_place_fixed(plan, nodes, on_level, gen)
+		_place_landmarks(plan, nodes, preferred, used, on_level, result, gen)
+		_place_minors(plan, nodes, on_level, result, gen)
 		result.placements.append_array(on_level)
 	return result
 
 
 ## Modulo preferito di ogni landmark (per id del nodo), senza considerare gli ingombri:
 ## i primi tre landmark ricevono luci diverse in un ordine deciso dall'hash del seed.
-static func preferred_landmarks(plan: WorldPlan) -> Dictionary[int, ModuleDef]:
+static func preferred_landmarks(
+	plan: WorldPlan, gen: int = WorldParams.MODULES_GEN_VERSION
+) -> Dictionary[int, ModuleDef]:
 	var lights: Array[StringName] = [
 		ModuleDef.LIGHT_AMBER, ModuleDef.LIGHT_CYAN, ModuleDef.LIGHT_MIXED
 	]
@@ -74,9 +85,9 @@ static func preferred_landmarks(plan: WorldPlan) -> Dictionary[int, ModuleDef]:
 	for node: PlanNode in plan.nodes_of_kind(PlanNode.KIND_LANDMARK):
 		var pool: Array[ModuleDef] = []
 		if index < lights.size():
-			pool = ModuleLibrary.landmarks_with_light(lights[index])
+			pool = ModuleLibrary.landmarks_with_light(lights[index], gen)
 		else:
-			pool = ModuleLibrary.with_role(ModuleDef.ROLE_LANDMARK)
+			pool = ModuleLibrary.with_role(ModuleDef.ROLE_LANDMARK, gen)
 		var start: int = Rng.hash2(plan.world_seed, node.id, SALT_LANDMARK)
 		for k: int in pool.size():
 			var def: ModuleDef = pool[(start + k) % pool.size()]
@@ -167,7 +178,7 @@ static func _mirror_of(plan: WorldPlan, node: PlanNode) -> bool:
 
 
 static func _place_fixed(
-	plan: WorldPlan, nodes: Array[PlanNode], on_level: Array[ModulePlacement]
+	plan: WorldPlan, nodes: Array[PlanNode], on_level: Array[ModulePlacement], gen: int
 ) -> void:
 	for node: PlanNode in nodes:
 		var role: int = -1
@@ -177,7 +188,7 @@ static func _place_fixed(
 			role = ModuleDef.ROLE_SHAFT
 		if role < 0:
 			continue
-		var pool: Array[ModuleDef] = ModuleLibrary.with_role(role)
+		var pool: Array[ModuleDef] = ModuleLibrary.with_role(role, gen)
 		if not pool.is_empty():
 			_place_clipped(pool[0], node, _mirror_of(plan, node), on_level)
 
@@ -206,13 +217,14 @@ static func _place_landmarks(
 	preferred: Dictionary[int, ModuleDef],
 	used: Dictionary[StringName, bool],
 	on_level: Array[ModulePlacement],
-	result: Result
+	result: Result,
+	gen: int
 ) -> void:
 	for node: PlanNode in nodes:
 		if node.kind != PlanNode.KIND_LANDMARK or not preferred.has(node.id):
 			continue
 		var mirrored: bool = _mirror_of(plan, node)
-		var candidates: Array[ModuleDef] = _landmark_candidates(preferred[node.id], used)
+		var candidates: Array[ModuleDef] = _landmark_candidates(preferred[node.id], used, gen)
 		var chosen: ModuleDef = null
 		for def: ModuleDef in candidates:
 			if def.light != preferred[node.id].light:
@@ -234,29 +246,43 @@ static func _place_landmarks(
 ## definizione), esclusi quelli già usati: la luce distintiva resta quella assegnata finché
 ## c'è un'alternativa con la stessa luce.
 static func _landmark_candidates(
-	favourite: ModuleDef, used: Dictionary[StringName, bool]
+	favourite: ModuleDef, used: Dictionary[StringName, bool], gen: int
 ) -> Array[ModuleDef]:
 	var candidates: Array[ModuleDef] = []
 	if not used.has(favourite.id):
 		candidates.append(favourite)
-	for def: ModuleDef in ModuleLibrary.landmarks_with_light(favourite.light):
+	for def: ModuleDef in ModuleLibrary.landmarks_with_light(favourite.light, gen):
 		if def != favourite and not used.has(def.id):
 			candidates.append(def)
-	for def: ModuleDef in ModuleLibrary.with_role(ModuleDef.ROLE_LANDMARK):
+	for def: ModuleDef in ModuleLibrary.with_role(ModuleDef.ROLE_LANDMARK, gen):
 		if def.light != favourite.light and not used.has(def.id):
 			candidates.append(def)
 	return candidates
 
 
 static func _place_minors(
-	plan: WorldPlan, nodes: Array[PlanNode], on_level: Array[ModulePlacement], result: Result
+	plan: WorldPlan,
+	nodes: Array[PlanNode],
+	on_level: Array[ModulePlacement],
+	result: Result,
+	gen: int
 ) -> void:
+	var objects: bool = WorldParams.uses_objects(gen)
+	var percent: int = MINOR_PERCENT_OBJECTS if objects else MINOR_PERCENT
+	var free: int = 0
+	for node: PlanNode in nodes:
+		if node.kind == PlanNode.KIND_CHAMBER or node.kind == PlanNode.KIND_JUNCTION:
+			free += 1
 	for node: PlanNode in nodes:
 		if node.kind != PlanNode.KIND_CHAMBER and node.kind != PlanNode.KIND_JUNCTION:
 			continue
-		if Rng.hash2(plan.world_seed, node.id, SALT_MINOR) % 100 >= MINOR_PERCENT:
+		if Rng.hash2(plan.world_seed, node.id, SALT_MINOR) % 100 >= percent:
 			continue
-		var pool: Array[ModuleDef] = ModuleLibrary.minors_with_theme(result.node_themes[node.id])
+		if objects and free <= SECRET_RESERVE:
+			continue
+		var pool: Array[ModuleDef] = ModuleLibrary.minors_with_theme(
+			result.node_themes[node.id], gen
+		)
 		if pool.is_empty():
 			continue
 		var start: int = Rng.hash2(plan.world_seed, node.id, SALT_MINOR_PICK)
@@ -266,4 +292,5 @@ static func _place_minors(
 			)
 			if fits(placement.area, on_level):
 				on_level.append(placement)
+				free -= 1
 				break

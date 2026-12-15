@@ -104,7 +104,7 @@ def check_tests(godot: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.json"
         code, out = run([godot, "--headless", "--path", GAME, "--script", "res://tests/run_tests.gd",
-                         "--", f"--json={report}"])
+                         "--", f"--json={report}"], timeout=1200)
         print("  " + "\n  ".join(ln for ln in out.splitlines() if ln.startswith(("[", "  ", "RESULT", "ERRORE"))
                                  and not ln.startswith("[PASS]")))
         m = re.search(r"RESULT: (\d+) test, (\d+) superati, (\d+) falliti", out)

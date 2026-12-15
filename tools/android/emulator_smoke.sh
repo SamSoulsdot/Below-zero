@@ -13,7 +13,7 @@ adb install -r "$APK" || { echo "FAIL installazione"; exit 1; }
 echo "OK   installazione"
 adb logcat -c
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >"$OUT/monkey.txt" 2>&1
-sleep 40
+sleep 50
 PID="$(adb shell pidof "$PKG" | tr -d '\r')"
 adb logcat -d >"$OUT/logcat.txt"
 adb exec-out screencap -p >"$OUT/screen.png" 2>/dev/null
@@ -27,8 +27,8 @@ if grep -qiE "$SHADER_ERR" "$OUT/logcat.txt"; then
 else echo "OK   nessun errore di compilazione/collegamento degli shader"; fi
 if grep -q "RENDER_CHECK ok=true" "$OUT/logcat.txt"; then echo "OK   $(grep -o 'RENDER_CHECK ok=true.*' "$OUT/logcat.txt" | head -1)"
 else echo "FAIL autocontrollo di rendering: $(grep -o 'RENDER_CHECK.*' "$OUT/logcat.txt" | head -1)"; fail=1; fi
-if grep -qE "FATAL EXCEPTION|ANR in|SCRIPT ERROR" "$OUT/logcat.txt"; then
-  echo "FAIL crash/ANR/errori di script nel logcat"; grep -E "FATAL EXCEPTION|ANR in|SCRIPT ERROR" "$OUT/logcat.txt" | head -5; fail=1
+if grep -qE "FATAL EXCEPTION|Fatal signal|ANR in|SCRIPT ERROR" "$OUT/logcat.txt"; then
+  echo "FAIL crash/ANR/errori di script nel logcat"; grep -E "FATAL EXCEPTION|Fatal signal|ANR in|SCRIPT ERROR" "$OUT/logcat.txt" | head -5; fail=1
 else echo "OK   nessun crash/ANR/errore di script"; fi
 sleep 1
 exit $fail

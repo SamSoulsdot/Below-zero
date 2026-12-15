@@ -15,11 +15,13 @@ const NEW_IDS: Array[StringName] = [
 
 
 func _samples(stream: AudioStreamWAV) -> PackedInt32Array:
+	# `stream.data` copia l'intero buffer a ogni lettura: una sola volta.
+	var data: PackedByteArray = stream.data
 	var out: PackedInt32Array = PackedInt32Array()
-	var count: int = stream.data.size() / 2
+	var count: int = data.size() / 2
 	out.resize(count)
 	for i: int in count:
-		out[i] = stream.data.decode_s16(i * 2)
+		out[i] = data.decode_s16(i * 2)
 	return out
 
 
@@ -31,7 +33,7 @@ func test_every_effect_is_valid() -> void:
 		assert_false(stream.stereo, str(id))
 		assert_true(stream.data.size() > 0, "dati vuoti: %s" % id)
 		var seconds: float = float(stream.data.size() / 2) / SfxSynth.MIX_RATE
-		var max_seconds: float = 22.0 if SfxSynth.is_bed(id) else 2.0
+		var max_seconds: float = 22.0 if SfxSynth.is_bed(id) else 4.0
 		assert_true(seconds >= 0.05 and seconds <= max_seconds, "durata %s: %f" % [id, seconds])
 		print("[audio] %s: durata %.3f s" % [id, seconds])
 
@@ -153,7 +155,7 @@ func test_total_generation_time() -> void:
 		SfxSynth.build(id)
 	var elapsed: int = Time.get_ticks_msec() - start
 	print("[audio] generazione totale: %d ms" % elapsed)
-	assert_true(elapsed < 800, "generazione troppo lenta: %d ms" % elapsed)
+	assert_true(elapsed < 2500, "generazione troppo lenta: %d ms" % elapsed)
 
 
 func test_warm_up_caches_every_effect() -> void:

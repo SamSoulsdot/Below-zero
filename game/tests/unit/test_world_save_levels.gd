@@ -60,7 +60,7 @@ func test_format_3_round_trip_keeps_both_levels_plan_and_active_level() -> void:
 func test_gen_4_round_trip_keeps_the_plan_and_the_map_memory() -> void:
 	var map_state: Array = [PackedByteArray([1, 2, 3]), PackedByteArray([4, 5])]
 	var error: Error = WorldSave.save_levels(
-		PATH, SEED, 4, _plan, 0, _stores, Vector2(64.0, 64.0), null, {}, map_state
+		PATH, SEED, 4, _plan, 0, _stores, Vector2(64.0, 64.0), null, {}, {"map": map_state}
 	)
 	assert_eq(error, OK)
 	var loaded: Dictionary = WorldSave.load_world(PATH)
@@ -175,8 +175,8 @@ func test_backpack_on_a_missing_level_is_corrupt() -> void:
 func test_unknown_format_or_generation_is_a_version_error() -> void:
 	_write_payload(_payload({"format": 4}))
 	assert_eq(WorldSave.load_world(PATH)["reason"], "version", "formato 4")
-	_write_payload(_payload({"gen_version": 5}))
-	assert_eq(WorldSave.load_world(PATH)["reason"], "version", "gen 5")
+	_write_payload(_payload({"gen_version": 6}))
+	assert_eq(WorldSave.load_world(PATH)["reason"], "version", "gen 6")
 	_write_payload(_payload({"gen_version": 1}))
 	assert_eq(WorldSave.load_world(PATH)["reason"], "version", "gen 1")
 	var legacy: Dictionary = _payload({"format": 2, "gen_version": 3})
@@ -214,7 +214,7 @@ func test_save_levels_rejects_inconsistent_arguments() -> void:
 	)
 	assert_eq(WorldSave.save_levels(PATH, SEED, 3, null, 0, _stores, player), ERR_INVALID_PARAMETER)
 	assert_eq(
-		WorldSave.save_levels(PATH, SEED, 5, _plan, 0, _stores, player), ERR_INVALID_PARAMETER
+		WorldSave.save_levels(PATH, SEED, 6, _plan, 0, _stores, player), ERR_INVALID_PARAMETER
 	)
 	assert_eq(WorldSave.save_levels(PATH, SEED, 2, null, 0, none, player), ERR_INVALID_PARAMETER)
 	assert_false(WorldSave.exists(PATH), "nessun file scritto")

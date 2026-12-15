@@ -109,6 +109,8 @@ func _draw() -> void:
 	_draw_action_context(unit)
 	_draw_backpack_arrow(unit)
 	_draw_sound_indicator(unit)
+	_draw_toast(unit)
+	_draw_refuge_hint(unit)
 	if world.fade > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, world.fade), true)
 
@@ -204,6 +206,8 @@ func _draw_action_context(unit: float) -> void:
 			icon = ICON_BACKPACK
 		WorldRoot.Context.SHAFT:
 			_draw_shaft_icon(center, unit, world.model.other_level() > world.model.level)
+		WorldRoot.Context.USE:
+			_draw_use_icon(center, unit)
 	if icon >= 0:
 		var side: float = unit * 0.9
 		_draw_icon(icon, center - Vector2(side, side) * 0.5, side, COLOR_TEXT)
@@ -235,6 +239,63 @@ func _draw_shaft_icon(center: Vector2, unit: float, down: bool) -> void:
 			]
 		),
 		COLOR_ENERGY
+	)
+
+
+## Icona di «usa» disegnata da codice: mirino con punto centrale.
+func _draw_use_icon(center: Vector2, unit: float) -> void:
+	var radius: float = unit * 0.36
+	draw_arc(center, radius, 0.0, TAU, 24, COLOR_TEXT, 3.0)
+	draw_circle(center, unit * 0.1, COLOR_WEIGHT)
+	for i: int in 4:
+		var direction: Vector2 = Vector2.from_angle(float(i) * PI * 0.5)
+		draw_line(
+			center + direction * radius * 0.8, center + direction * radius * 1.45, COLOR_TEXT, 3.0
+		)
+
+
+## Riga di testo breve (esito di un'azione, luogo raggiunto) con dissolvenza.
+func _draw_toast(unit: float) -> void:
+	if world.toast_left <= 0.0 or world.toast_key == &"":
+		return
+	var alpha: float = clampf(world.toast_left / 0.6, 0.0, 1.0)
+	var text: String = tr(world.toast_key).format(world.toast_args)
+	var font: Font = ThemeDB.fallback_font
+	var font_size: int = int(unit * 0.62)
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+	var box: Rect2 = Rect2(
+		Vector2((size.x - width) * 0.5 - unit * 0.5, size.y * 0.2),
+		Vector2(width + unit, unit * 1.0)
+	)
+	draw_rect(box, Color(0.0, 0.0, 0.0, 0.6 * alpha), true)
+	draw_string(
+		font,
+		box.position + Vector2(unit * 0.5, unit * 0.72),
+		text,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1.0,
+		font_size,
+		Color(COLOR_TEXT.r, COLOR_TEXT.g, COLOR_TEXT.b, alpha)
+	)
+
+
+## Indicazione discreta quando il giocatore sta in un rifugio (lampada accesa).
+func _draw_refuge_hint(unit: float) -> void:
+	if not world.in_refuge:
+		return
+	var text: String = tr(&"ui.hud.refuge")
+	var font: Font = ThemeDB.fallback_font
+	var font_size: int = int(unit * 0.5)
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+	var at: Vector2 = Vector2((size.x - width) * 0.5, size.y * 0.2 + unit * 1.8)
+	draw_string(
+		font,
+		at,
+		text,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1.0,
+		font_size,
+		Color(COLOR_WEIGHT.r, COLOR_WEIGHT.g, COLOR_WEIGHT.b, 0.85)
 	)
 
 

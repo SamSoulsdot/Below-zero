@@ -36,6 +36,23 @@ const WHOOSH: StringName = &"whoosh"
 const SHAFT_SCRAPE: StringName = &"shaft_scrape"
 const CREATURE_SCRAPE: StringName = &"creature_scrape"
 const CREATURE_BREATH: StringName = &"creature_breath"
+## Effetti degli oggetti, del rifugio e della minaccia (Ciclo 4).
+const CRATE_OPEN: StringName = &"crate_open"
+const CELL_CHARGE: StringName = &"cell_charge"
+const LAMP_IGNITE: StringName = &"lamp_ignite"
+const TERMINAL_OPEN: StringName = &"terminal_open"
+const TERMINAL_TICK: StringName = &"terminal_tick"
+const FIND_PICK: StringName = &"find_pick"
+const AID_USE: StringName = &"aid_use"
+const REFUGE_ENTER: StringName = &"refuge_enter"
+const HEARTBEAT: StringName = &"heartbeat"
+## Eventi ambientali brevi, scelti dal direttore in base all'area (posizionali, rari).
+const AMB_DRIP: StringName = &"amb_drip"
+const AMB_CRACK: StringName = &"amb_crack"
+const AMB_CREAK: StringName = &"amb_creak"
+const AMB_CHIME: StringName = &"amb_chime"
+const AMB_RUMBLE: StringName = &"amb_rumble"
+const AMB_WIND: StringName = &"amb_wind"
 ## Bed ambientali continui. Il contenuto base dura AMBIENCE_SECONDS (periodo intero) ed è ripetuto
 ## AMBIENCE_REPEATS volte in uno stream normale con dissolvenze lunghe: il motore NON esegue il
 ## loop (il loop di AudioStreamWAV mandava in crash il thread audio su Android); il direttore
@@ -50,6 +67,21 @@ const AMBIENCE_FADE_S: float = 1.0
 
 ## Picchi dichiarati per effetto; gli id assenti usano `PEAK_LIMIT`.
 const PEAKS: Dictionary = {
+	CRATE_OPEN: 0.55,
+	CELL_CHARGE: 0.45,
+	LAMP_IGNITE: 0.5,
+	TERMINAL_OPEN: 0.4,
+	TERMINAL_TICK: 0.3,
+	FIND_PICK: 0.45,
+	AID_USE: 0.4,
+	REFUGE_ENTER: 0.35,
+	HEARTBEAT: 0.6,
+	AMB_DRIP: 0.4,
+	AMB_CRACK: 0.4,
+	AMB_CREAK: 0.4,
+	AMB_CHIME: 0.35,
+	AMB_RUMBLE: 0.45,
+	AMB_WIND: 0.3,
 	AMBIENCE_UPPER: 0.12,
 	AMBIENCE_LOWER: 0.12,
 	CREATURE_BREATH: 0.4,
@@ -87,6 +119,21 @@ const ALL_IDS: Array[StringName] = [
 	CREATURE_BREATH,
 	AMBIENCE_UPPER,
 	AMBIENCE_LOWER,
+	CRATE_OPEN,
+	CELL_CHARGE,
+	LAMP_IGNITE,
+	TERMINAL_OPEN,
+	TERMINAL_TICK,
+	FIND_PICK,
+	AID_USE,
+	REFUGE_ENTER,
+	HEARTBEAT,
+	AMB_DRIP,
+	AMB_CRACK,
+	AMB_CREAK,
+	AMB_CHIME,
+	AMB_RUMBLE,
+	AMB_WIND,
 ]
 
 
@@ -98,6 +145,18 @@ static func has_effect(id: StringName) -> bool:
 ## True se `id` è un bed ambientale continuo (ripetuto dal direttore, non dal motore).
 static func is_bed(id: StringName) -> bool:
 	return id == AMBIENCE_UPPER or id == AMBIENCE_LOWER
+
+
+## True se `id` è un evento ambientale breve (programmato dal direttore, mai un bed).
+static func is_ambient_event(id: StringName) -> bool:
+	return (
+		id == AMB_DRIP
+		or id == AMB_CRACK
+		or id == AMB_CREAK
+		or id == AMB_CHIME
+		or id == AMB_RUMBLE
+		or id == AMB_WIND
+	)
 
 
 ## Picco lineare (0–1) a cui l'effetto è normalizzato. Gli effetti d'ambiente sono più bassi.
@@ -160,6 +219,8 @@ static func render(id: StringName) -> PackedFloat32Array:
 			out = _ambience(0.06, 55.0, 82.5, 0.5, 301)
 		AMBIENCE_LOWER:
 			out = _ambience(0.025, 43.0, 64.5, 0.25, 307)
+		_:
+			out = SfxWorldSynth.render(id)
 	return out
 
 

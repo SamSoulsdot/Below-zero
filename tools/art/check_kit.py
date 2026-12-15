@@ -15,6 +15,7 @@ import png  # noqa: E402
 import palette  # noqa: E402
 import gen_kit  # noqa: E402
 import props  # noqa: E402
+import props_objects  # noqa: E402
 
 ART = gen_kit.DEFAULT_OUT
 SPRITES = {"cave_tiles.png": (256, 192), "player.png": (144, 192),
@@ -22,7 +23,8 @@ SPRITES = {"cave_tiles.png": (256, 192), "player.png": (144, 192),
            "deposits.png": (64, 32), "debris.png": (64, 16), "support.png": (16, 24),
            "backpack.png": (16, 16), "creature.png": (192, 160), "shade.png": (96, 32),
            "hud_icons.png": (64, 32),
-           "props_crosta.png": (128, 48), "floor_decals.png": (96, 16)}
+           "props_crosta.png": (128, 48), "floor_decals.png": (96, 16),
+           "props_objects.png": (192, 48), "props_objects_glow.png": (192, 48)}
 LIGHTS = {"light_lamp.png": (320, 320), "light_glow.png": (96, 96)}
 
 fails = []
@@ -206,6 +208,55 @@ def main() -> int:
                 bad = [1 for y in range(24) for x in range(16)
                        if px(p, col * 16 + x, row * 24 + y)[:3] in amb and px(p, col * 16 + x, row * 24 + y)[3]]
                 check(not bad, "props_crosta c%d r%d: ambra brillante fuori dalla lampada" % (col, row))
+    if "props_objects.png" in imgs:
+        p = imgs["props_objects.png"]
+        empty = set(props_objects.EMPTY_TILES)
+        tiles_ = set()
+        for row in range(2):
+            for col in range(12):
+                n, _t = region_alpha(p, col * 16, row * 24, 16, 24)
+                if (col, row) in empty:
+                    check(n == 0, "props_objects c%d r%d: tessera che dovrebbe essere vuota (%d px)" % (col, row, n))
+                    continue
+                check(35 < n < 16 * 24 * 0.99, "props_objects c%d r%d: copertura inattesa (%d px)" % (col, row, n))
+                base, _t2 = region_alpha(p, col * 16, row * 24 + 20, 16, 4)
+                check(base >= 8, "props_objects c%d r%d: nessun appoggio nelle ultime righe" % (col, row))
+                # niente sprite che esca dal riquadro 16x24 con pixel sul bordo alto/laterale oltre la sagoma attesa
+                tiles_.add(b"".join(bytes(p[2][((row * 24 + y) * 192 + col * 16) * 4:((row * 24 + y) * 192 + col * 16 + 16) * 4]) for y in range(24)))
+        check(len(tiles_) == 24 - len(empty), "props_objects: tessere non tutte distinte (%d/%d)" % (len(tiles_), 24 - len(empty)))
+        amb = {palette.AMBER[4], palette.AMBER[5]}
+        # l'ambra brillante (luce) compare solo nella lampada di servizio accesa (colonna 3, riga 1)
+        for row in range(2):
+            for col in range(12):
+                n_amb = sum(1 for y in range(24) for x in range(16)
+                            if px(p, col * 16 + x, row * 24 + y)[:3] in amb and px(p, col * 16 + x, row * 24 + y)[3])
+                if (col, row) == (3, 1):
+                    check(n_amb >= 6, "props_objects: lampada di servizio accesa senza lampadina ambra")
+                else:
+                    check(n_amb == 0, "props_objects c%d r%d: ambra brillante fuori dalla lampada accesa" % (col, row))
+        n_off = sum(1 for y in range(24) for x in range(16)
+                    if px(p, 3 * 16 + x, y)[:3] in {palette.AMBER[3], palette.AMBER[4], palette.AMBER[5]} and px(p, 3 * 16 + x, y)[3])
+        check(n_off == 0, "props_objects: la lampada di servizio spenta ha ambra luminosa")
+        # la colonnina scarica non ha ciano luminoso (spie spente)
+        cy = {palette.CYAN[3], palette.CYAN[4], palette.CYAN[5]}
+        n_cy_on = sum(1 for y in range(24) for x in range(16) if px(p, 1 * 16 + x, y)[:3] in cy and px(p, 1 * 16 + x, y)[3])
+        n_cy_off = sum(1 for y in range(24) for x in range(16) if px(p, 1 * 16 + x, 24 + y)[:3] in cy and px(p, 1 * 16 + x, 24 + y)[3])
+        check(n_cy_on >= 12 and n_cy_off == 0, "props_objects: colonnina carica/scarica senza contrasto (%d/%d)" % (n_cy_on, n_cy_off))
+    if "props_objects_glow.png" in imgs and "props_objects.png" in imgs:
+        gl = imgs["props_objects_glow.png"]
+        p = imgs["props_objects.png"]
+        # lo strato luminoso e' un sottoinsieme esatto dello sprite (stessi pixel, stesso colore)
+        sub = all(px(gl, x, y)[3] == 0 or px(gl, x, y) == px(p, x, y) for y in range(48) for x in range(192))
+        check(sub, "props_objects_glow: pixel non coincidenti con props_objects")
+        # parti emissive solo dove servono: colonnina carica, reperto, terminale, grappolo di cristalli
+        lit_cols = {(1, 0), (4, 0), (5, 0), (6, 0), (6, 1)}
+        for row in range(2):
+            for col in range(12):
+                n, _t = region_alpha(gl, col * 16, row * 24, 16, 24)
+                if (col, row) in lit_cols:
+                    check(n >= 4, "props_objects_glow c%d r%d: nessun pixel emissivo (%d)" % (col, row, n))
+                else:
+                    check(n == 0, "props_objects_glow c%d r%d: pixel emissivi inattesi (%d)" % (col, row, n))
     if "floor_decals.png" in imgs:
         d = imgs["floor_decals.png"]
         for i in range(6):

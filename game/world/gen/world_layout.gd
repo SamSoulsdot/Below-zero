@@ -13,7 +13,9 @@ extends RefCounted
 ## nodo `shaft_head` come pozzo. In entrambi i casi `world_seed` è il seed del RUMORE
 ## del livello. Con gen_version 4 il layout porta anche i moduli ambientali (`modules`),
 ## i temi di nodi e gallerie e due mappe a risoluzione di cella (`theme_map`, `track_map`).
-## Solo geometria e ambiente fisico: nessun contenuto narrativo.
+## Con gen_version 5 porta anche i nascondigli (`secrets`) e gli oggetti interagibili dei moduli
+## (`module_objects`, `landmarks`, `terminal_cell`). Solo geometria e ambiente fisico:
+## nessun contenuto narrativo.
 
 const CHAMBER_RADIUS_MIN: int = 5
 const CHAMBER_RADIUS_SPREAD: int = 4
@@ -50,7 +52,7 @@ var spawn_cell: Vector2i
 var level: int = 0
 ## Cella centrale del pozzo (stessa (x, y) su tutti i livelli), `NO_SHAFT` se assente.
 var shaft_cell: Vector2i = NO_SHAFT
-## Versione di generazione con cui è stato costruito il layout (2, 3 o 4).
+## Versione di generazione con cui è stato costruito il layout (2, 3, 4 o 5).
 var gen_version: int = WorldParams.LEGACY_GEN_VERSION
 ## Id del nodo del piano per ogni waypoint (vuoto per il layout legacy).
 var node_ids: PackedInt32Array = PackedInt32Array()
@@ -67,6 +69,11 @@ var modules: Array[ModulePlacement] = []
 var theme_map: PackedByteArray = PackedByteArray()
 ## Solo gen 4: decalcomania di tracciato (rotaie) di ogni cella della sezione, 0 se nessuna.
 var track_map: PackedByteArray = PackedByteArray()
+## Solo gen 5: nascondigli (tasche di roccia chiuse, raggiungibili solo scavando).
+var secrets: Array[SecretSite] = []
+
+var _objects: Array[Vector3i] = []
+var _objects_ready: bool = false
 
 
 ## Con `legacy = true` costruisce il layout di gen_version 2 (comportamento invariato);
@@ -113,6 +120,58 @@ func has_shaft() -> bool:
 ## True se il layout è di gen_version 4 (moduli, temi e oggetti di scena).
 func has_identity() -> bool:
 	return WorldParams.uses_modules(gen_version)
+
+
+## True se il layout è di gen_version 5 (oggetti interagibili, nascondigli, moduli estesi).
+func has_objects() -> bool:
+	return WorldParams.uses_objects(gen_version)
+
+
+## Collocazioni dei moduli landmark del livello (id modulo in `module_id`, centro in
+## `center_cell()`), nell'ordine di assegnazione. Vuoto prima di gen 4.
+func landmarks() -> Array[ModulePlacement]:
+	var result: Array[ModulePlacement] = []
+	for placement: ModulePlacement in modules:
+		if placement.def.role == ModuleDef.ROLE_LANDMARK:
+			result.append(placement)
+	return result
+
+
+## Collocazione del modulo con il ruolo `role` (`ModuleDef.ROLE_*`) sul livello, `null` se manca
+## (la stazione sul livello 0, la testa di pozzo su entrambi).
+func placement_with_role(role: int) -> ModulePlacement:
+	for placement: ModulePlacement in modules:
+		if placement.def.role == role:
+			return placement
+	return null
+
+
+## Oggetti interagibili PREVISTI dai moduli e dai nascondigli del livello, come terne
+## `(x, y, codice)` in coordinate della sezione (specchiatura inclusa). Il terreno reale può
+## scartarne uno se una galleria apre la roccia a nord: il dato definitivo è `WorldModel.object_at`.
+func module_objects() -> Array[Vector3i]:
+	if not _objects_ready:
+		for placement: ModulePlacement in modules:
+			_objects.append_array(placement.object_cells())
+		for site: SecretSite in secrets:
+			_objects.append_array(site.object_cells)
+		_objects_ready = true
+	return _objects
+
+
+## Celle degli oggetti previsti con il codice `code` (`ChunkData.DECOR_*`).
+func object_cells_of(code: int) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for entry: Vector3i in module_objects():
+		if entry.z == code:
+			result.append(Vector2i(entry.x, entry.y))
+	return result
+
+
+## Cella del terminale della stazione (livello 0); `NO_SHAFT` se il livello non ne ha.
+func terminal_cell() -> Vector2i:
+	var cells: Array[Vector2i] = object_cells_of(ChunkData.DECOR_TERMINAL)
+	return cells[0] if not cells.is_empty() else NO_SHAFT
 
 
 ## Tema (`AreaTheme`) della cella (`NATURAL` fuori dalla sezione o in gen < 4).

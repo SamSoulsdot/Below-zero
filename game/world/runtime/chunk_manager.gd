@@ -4,7 +4,8 @@ extends Node2D
 ##
 ## Anello di raggio 1 (3×3) richiesto, scarico oltre il raggio 2. Dopo il caricamento
 ## iniziale sincrono, i chunk mancanti si costruiscono al ritmo di uno per frame per
-## non creare picchi. Reagisce a `WorldModel.cell_changed` aggiornando cella e vicine.
+## non creare picchi. Reagisce a `WorldModel.cell_changed` aggiornando cella e vicine e a
+## `WorldModel.decor_changed` ridisegnando solo lo sprite (e le luci) dell'oggetto della cella.
 ## Un solo livello attivo (TECHNICAL_DESIGN §7.6): al cambio di livello tutte le viste
 ## vengono scaricate; i `ChunkData` restano nella cache del modello.
 
@@ -27,6 +28,7 @@ func setup(world_model: WorldModel, entities: Node2D) -> void:
 	_entities = entities
 	model.cell_changed.connect(_on_cell_changed)
 	model.level_changed.connect(_on_level_changed)
+	model.decor_changed.connect(_on_decor_changed)
 	_level = model.level
 
 
@@ -77,20 +79,50 @@ func nearest_crystals(point: Vector2, max_count: int, max_distance: float) -> Pa
 ## Fino a `count` lampadine di lampade visibili entro `max_range` da `center`, le più vicine
 ## prima (posizioni in px di mondo; il chiamante vi pone luci ambra).
 func nearest_lamps(center: Vector2, count: int, max_range: float) -> PackedVector2Array:
-	var found: Array[Vector2] = []
+	var points: PackedVector2Array = PackedVector2Array()
+	var flags: PackedByteArray = PackedByteArray()
+	points.resize(maxi(count, 0))
+	flags.resize(maxi(count, 0))
+	var found: int = fill_nearest_lamps(center, max_range, points, flags)
+	points.resize(found)
+	return points
+
+
+## Riempie `points`/`flags` (stessa dimensione = massimo di lampade) con le lampade visibili
+## più vicine a `center` entro `max_range`, in ordine di distanza; `flags[i]` = 1 se è una
+## lampada di servizio accesa (rifugio). Restituisce quante ne ha trovate. Non alloca.
+func fill_nearest_lamps(
+	center: Vector2, max_range: float, points: PackedVector2Array, flags: PackedByteArray
+) -> int:
+	var capacity: int = mini(points.size(), flags.size())
 	var limit: float = max_range * max_range
-	for view: ChunkView in _views.values():
-		for lamp: Vector2 in view.lamp_points():
-			if lamp.distance_squared_to(center) <= limit:
-				found.append(lamp)
-	found.sort_custom(
-		func(a: Vector2, b: Vector2) -> bool:
-			return a.distance_squared_to(center) < b.distance_squared_to(center)
-	)
-	var out: PackedVector2Array = PackedVector2Array()
-	for i: int in mini(count, found.size()):
-		out.append(found[i])
-	return out
+	var found: int = 0
+	if capacity <= 0:
+		return 0
+	for key: Vector2i in _views:
+		var view: ChunkView = _views[key]
+		for index: int in view.lamp_count():
+			var info: Vector3 = view.lamp_info(index)
+			if info.z < 0.0:
+				continue
+			var point: Vector2 = Vector2(info.x, info.y)
+			var distance: float = point.distance_squared_to(center)
+			if distance > limit:
+				continue
+			# Inserimento ordinato in un vettore di capienza fissa.
+			var slot: int = found
+			while slot > 0 and points[slot - 1].distance_squared_to(center) > distance:
+				slot -= 1
+			if slot >= capacity:
+				continue
+			var last: int = mini(found, capacity - 1)
+			for move: int in range(last, slot, -1):
+				points[move] = points[move - 1]
+				flags[move] = flags[move - 1]
+			points[slot] = point
+			flags[slot] = int(info.z)
+			found = mini(found + 1, capacity)
+	return found
 
 
 func _set_focus(point: Vector2) -> void:
@@ -149,3 +181,9 @@ func _on_cell_changed(cell: Vector2i, _terrain: int) -> void:
 			var view: ChunkView = _views.get(WorldParams.chunk_of(neighbour))
 			if view != null:
 				view.update_cell(model, neighbour)
+
+
+func _on_decor_changed(cell: Vector2i, _code: int) -> void:
+	var view: ChunkView = _views.get(WorldParams.chunk_of(cell))
+	if view != null:
+		view.update_decor(model, cell)

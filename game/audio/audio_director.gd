@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 class_name AudioDirector
 extends Node
 ## Regia audio minima di M2: bus, pool di player, cache e limitatore (placeholder).
@@ -6,6 +7,11 @@ extends Node
 ## musica, Q-06 è aperta). Gli stream si pregenerano in `_ready` (`warm_up`), non nel frame.
 ## Il «suono senza fonte» si AGGIUNGE all'indicatore visivo, non lo sostituisce (C-34).
 ## Nessuna allocazione per frame: i player sono un pool creato in `_ready`.
+##
+## Ciclo 4: `tick` programma eventi ambientali brevi scelti per area (`set_area_theme`, seme
+## fisso, 6-20 s, posizionali a 6-14 celle) sopra i bed; `set_menace` abbassa il bed (il silenzio
+## che anticipa) e ripete `heartbeat` a frequenza crescente (<= 2 Hz). Mai loop nativi del
+## motore: i bed e gli eventi sono stream normali.
 
 const BUS_MASTER: StringName = &"Master"
 const BUS_SFX: StringName = &"SFX"
@@ -24,6 +30,10 @@ const AGGRESSIVE: Array[StringName] = [
 	SfxSynth.WHOOSH,
 	SfxSynth.CREATURE_SCRAPE,
 	SfxSynth.CREATURE_BREATH,
+	SfxSynth.HEARTBEAT,
+	SfxSynth.AMB_RUMBLE,
+	SfxSynth.AMB_CREAK,
+	SfxSynth.AMB_CRACK,
 ]
 ## Cue della minaccia ammessi da `play_cue` (sempre posizionali).
 const CUES: Array[StringName] = [
@@ -41,6 +51,32 @@ const DEFAULT_ATTENUATION: float = 1.0
 ## Cross-fade del bed ambientale (secondi) e volume di un bed spento.
 const AMBIENCE_FADE_S: float = 0.8
 const AMBIENCE_OFF_DB: float = -60.0
+## Eventi ambientali: giocatori 2D dedicati (non rubano slot agli effetti), sul bus Ambience.
+const EVENT_POOL_SIZE: int = 3
+const EVENT_MAX_DISTANCE: float = 420.0
+const EVENT_ATTENUATION: float = 1.3
+## Volume base degli eventi ambientali (dB) e finestra di silenzio tra due ripetizioni dello stesso.
+const EVENT_BASE_DB: float = -3.0
+## Transizione tra aree: gli eventi in corso sfumano in `THEME_FADE_OUT_S`, poi si cambia
+## tabella e risalgono in `THEME_FADE_IN_S`; nel frattempo nessun evento nuovo.
+const THEME_FADE_OUT_S: float = 1.0
+const THEME_FADE_IN_S: float = 1.5
+## Minima attesa (s) dopo un cambio d'area prima del prossimo evento.
+const THEME_MIN_WAIT_S: float = 2.0
+## Sopra questa minaccia non partono nuovi eventi ambientali (silenzio che anticipa).
+const MENACE_EVENT_CUTOFF: float = 0.5
+## Velocità (unità/s) con cui la minaccia smussata sale e scende.
+const MENACE_RISE_PER_S: float = 0.8
+const MENACE_FALL_PER_S: float = 0.5
+## Battito: volume (dB) alla minaccia minima e massima; con `reduced_effects` l'intervallo
+## minimo tra due battiti (s).
+const HEART_MIN_DB: float = -12.0
+const HEART_MAX_DB: float = -2.0
+const HEART_REDUCED_INTERVAL_S: float = 0.8
+## `tick`: passo massimo accettato (s), contro i salti dopo una pausa.
+const MAX_TICK_S: float = 0.25
+## Variazione minima del volume dei bed (dB) per riapplicarlo.
+const BED_APPLY_EPS_DB: float = 0.05
 ## Effetti prioritari: a pool pieno rubano il player che suona da più tempo.
 const PRIORITY: Array[StringName] = [
 	SfxSynth.CREATURE_TELEGRAPH,
@@ -65,6 +101,14 @@ const RULES: Dictionary = {
 	SfxSynth.LADDER: Vector2i(1, 300),
 	SfxSynth.LAND: Vector2i(1, 300),
 	SfxSynth.WHOOSH: Vector2i(1, 300),
+	SfxSynth.HEARTBEAT: Vector2i(1, 480),
+	SfxSynth.TERMINAL_TICK: Vector2i(2, 200),
+	SfxSynth.AMB_DRIP: Vector2i(1, 4000),
+	SfxSynth.AMB_CRACK: Vector2i(1, 4000),
+	SfxSynth.AMB_CREAK: Vector2i(1, 4000),
+	SfxSynth.AMB_CHIME: Vector2i(1, 4000),
+	SfxSynth.AMB_RUMBLE: Vector2i(1, 4000),
+	SfxSynth.AMB_WIND: Vector2i(1, 4000),
 }
 
 ## Se true, gli effetti aggressivi sono attenuati.
@@ -82,6 +126,30 @@ var _counter: int = 0
 var _ambience_level: int = -1
 var _ambience_players: Array[AudioStreamPlayer] = []
 var _ambience_tween: Tween = null
+## Volume (dB) della dissolvenza di ciascun bed e riduzione per la minaccia (<= 0), sommati.
+var _bed_fade_db: PackedFloat32Array = PackedFloat32Array()
+var _bed_duck_db: float = 0.0
+## Eventi ambientali: tema richiesto, tema in uso, mescola (0..1) della transizione.
+var _theme: int = AreaTheme.NATURAL
+var _active_theme: int = AreaTheme.NATURAL
+var _theme_mix: float = 1.0
+var _applied_mix: float = 1.0
+var _event_players: Array[AudioStreamPlayer2D] = []
+var _event_base_db: PackedFloat32Array = PackedFloat32Array()
+var _ambient_seed: int = AmbientScheduler.DEFAULT_SEED
+var _event_index: int = 0
+var _event_timer: float = 0.0
+## Minaccia richiesta e smussata; battito.
+var _menace_target: float = 0.0
+var _menace: float = 0.0
+var _heart_timer: float = 0.0
+## Orologio del direttore (s), avanzato solo da `tick`: rende deterministico lo scheduling.
+var _clock_s: float = 0.0
+## Contatori per i test: eventi ambientali e battiti effettivamente avviati.
+var _events_started: int = 0
+var _heartbeats_started: int = 0
+var _last_event_id: StringName = &""
+var _last_event_position: Vector2 = Vector2.ZERO
 
 
 func _init() -> void:
@@ -89,6 +157,9 @@ func _init() -> void:
 	_history.fill(NEVER_MS)
 	_order.resize(POOL_SIZE)
 	_order_2d.resize(POOL_SIZE)
+	_bed_fade_db.resize(2)
+	_bed_fade_db.fill(AMBIENCE_OFF_DB)
+	_event_timer = AmbientScheduler.delay_s(_ambient_seed, 0)
 
 
 func _ready() -> void:
@@ -108,6 +179,16 @@ func _ready() -> void:
 		# Nessun loop del motore: alla fine dello stream (dissolvenze incluse) si rilancia.
 		ambience_player.finished.connect(_on_bed_finished.bind(_ambience_players.size()))
 		_ambience_players.append(ambience_player)
+	for i: int in EVENT_POOL_SIZE:
+		var event_player: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
+		event_player.bus = BUS_AMBIENCE
+		event_player.max_distance = EVENT_MAX_DISTANCE
+		event_player.attenuation = EVENT_ATTENUATION
+		event_player.panning_strength = 1.0
+		add_child(event_player)
+		_event_players.append(event_player)
+	_event_base_db.resize(EVENT_POOL_SIZE)
+	_event_base_db.fill(EVENT_BASE_DB)
 	warm_up()
 	if _ambience_level != -1:
 		var wanted: int = _ambience_level
@@ -203,13 +284,19 @@ func allow_at(id: StringName, now_ms: int) -> bool:
 ## Riproduce l'effetto `id`. Con `position` (Vector2, pixel di mondo) è posizionale.
 ## Ritorna false se ignoto, limitato o senza player liberi (silenzio, mai errore).
 func play(id: StringName, position: Variant = null) -> bool:
-	var stream: AudioStreamWAV = get_stream(id)
-	if stream == null or not is_inside_tree() or SfxSynth.is_bed(id):
+	if get_stream(id) == null or not is_inside_tree() or SfxSynth.is_bed(id):
 		return false
 	if not allow_at(id, Time.get_ticks_msec()):
 		return false
+	return _start(id, position, 0.0)
+
+
+## Avvia l'effetto (già ammesso dal limitatore) su un player del pool; `extra_db` si somma al
+## guadagno dell'effetto. False se non c'è un player libero.
+func _start(id: StringName, position: Variant, extra_db: float) -> bool:
+	var stream: AudioStreamWAV = get_stream(id)
 	var bus_name: StringName = BUS_AMBIENCE if id == SfxSynth.SOURCELESS else BUS_SFX
-	var db: float = linear_to_db(gain_for(id))
+	var db: float = linear_to_db(gain_for(id)) + extra_db
 	var priority: bool = PRIORITY.has(id)
 	_counter += 1
 	if position is Vector2:
@@ -269,11 +356,15 @@ func set_ambience(level: int) -> void:
 				player.stream = get_stream(
 					SfxSynth.AMBIENCE_LOWER if i == 1 else SfxSynth.AMBIENCE_UPPER
 				)
-				player.volume_db = AMBIENCE_OFF_DB
+				_set_bed_fade(AMBIENCE_OFF_DB, i)
 				player.play()
-			_ambience_tween.tween_property(player, "volume_db", 0.0, AMBIENCE_FADE_S)
+			_ambience_tween.tween_method(
+				_set_bed_fade.bind(i), _bed_fade_db[i], 0.0, AMBIENCE_FADE_S
+			)
 		elif player.playing:
-			_ambience_tween.tween_property(player, "volume_db", AMBIENCE_OFF_DB, AMBIENCE_FADE_S)
+			_ambience_tween.tween_method(
+				_set_bed_fade.bind(i), _bed_fade_db[i], AMBIENCE_OFF_DB, AMBIENCE_FADE_S
+			)
 	_ambience_tween.finished.connect(_stop_silent_beds)
 
 
@@ -287,6 +378,140 @@ func is_ambience_playing(level: int) -> bool:
 	if level < 0 or level >= _ambience_players.size():
 		return false
 	return _ambience_players[level].playing
+
+
+## Tema d'area (`AreaTheme`: 0 naturale, 1 servizio, 2 cristallo, 3 frattura) che sceglie gli
+## eventi ambientali. Il cambio è dolce: gli eventi in corso sfumano e gli altri partono dopo la
+## transizione; nessuno scatto. Valori fuori intervallo sono limitati.
+func set_area_theme(theme: int) -> void:
+	_theme = clampi(theme, 0, AreaTheme.COUNT - 1)
+
+
+## Tema d'area richiesto.
+func area_theme() -> int:
+	return _theme
+
+
+## Minaccia percepita (0..1, da `ThreatManager.menace()`). Sopra `DUCK_THRESHOLD` il bed si
+## abbassa; sopra `HEART_THRESHOLD` parte il battito con frequenza crescente (<= 2 Hz); sopra
+## `MENACE_EVENT_CUTOFF` gli eventi ambientali tacciono. A 0 si torna al normale con dissolvenza.
+func set_menace(value: float) -> void:
+	_menace_target = clampf(value, 0.0, 1.0)
+
+
+## Minaccia smussata attualmente applicata (0..1).
+func menace() -> float:
+	return _menace
+
+
+## Da chiamare ogni frame dal mondo: avanza minaccia, transizione d'area, eventi ambientali e
+## battito. Nessuna allocazione; al più un evento e un battito per chiamata.
+func tick(delta: float, player_pos: Vector2) -> void:
+	if _event_players.is_empty() or not is_inside_tree():
+		return
+	var dt: float = clampf(delta, 0.0, MAX_TICK_S)
+	_clock_s += dt
+	_update_menace(dt)
+	_update_theme_mix(dt)
+	_update_events(dt, player_pos)
+	_update_heartbeat(dt)
+
+
+func _update_menace(dt: float) -> void:
+	var step: float = (MENACE_RISE_PER_S if _menace_target > _menace else MENACE_FALL_PER_S) * dt
+	_menace = move_toward(_menace, _menace_target, step)
+	var duck: float = AmbientScheduler.bed_duck_db(_menace)
+	if absf(duck - _bed_duck_db) >= BED_APPLY_EPS_DB or (duck == 0.0 and _bed_duck_db != 0.0):
+		_bed_duck_db = duck
+		_apply_bed_volumes()
+
+
+func _update_theme_mix(dt: float) -> void:
+	if _active_theme != _theme:
+		_theme_mix = move_toward(_theme_mix, 0.0, dt / THEME_FADE_OUT_S)
+		if _theme_mix <= 0.0:
+			_active_theme = _theme
+			_event_timer = maxf(_event_timer, THEME_MIN_WAIT_S)
+	else:
+		_theme_mix = move_toward(_theme_mix, 1.0, dt / THEME_FADE_IN_S)
+	if _theme_mix != _applied_mix:
+		_applied_mix = _theme_mix
+		_apply_event_volumes()
+
+
+func _update_events(dt: float, player_pos: Vector2) -> void:
+	_event_timer -= dt
+	if _event_timer > 0.0:
+		return
+	if _active_theme != _theme or _menace > MENACE_EVENT_CUTOFF:
+		_event_timer = 0.0
+		return
+	var id: StringName = AmbientScheduler.event_id(_ambient_seed, _active_theme, _event_index)
+	var offset: Vector2 = AmbientScheduler.offset_px(_ambient_seed, _event_index)
+	var pitch: float = AmbientScheduler.pitch_for(_ambient_seed, _event_index, id)
+	_start_event(id, player_pos + offset, pitch)
+	_event_index += 1
+	_event_timer = AmbientScheduler.delay_s(_ambient_seed, _event_index)
+
+
+## Avvia un evento ambientale su un player dedicato libero (se c'è) e se il limitatore lo ammette.
+func _start_event(id: StringName, position: Vector2, pitch: float) -> bool:
+	var slot: int = -1
+	for i: int in _event_players.size():
+		if not _event_players[i].playing:
+			slot = i
+			break
+	if slot == -1 or not allow_at(id, int(_clock_s * 1000.0)):
+		return false
+	var player: AudioStreamPlayer2D = _event_players[slot]
+	_event_base_db[slot] = EVENT_BASE_DB + linear_to_db(gain_for(id))
+	player.stream = get_stream(id)
+	player.pitch_scale = pitch
+	player.global_position = position
+	player.volume_db = _event_base_db[slot] + linear_to_db(maxf(_theme_mix, 0.001))
+	player.play()
+	_events_started += 1
+	_last_event_id = id
+	_last_event_position = position
+	return true
+
+
+func _update_heartbeat(dt: float) -> void:
+	if _menace <= AmbientScheduler.HEART_THRESHOLD:
+		_heart_timer = 0.3
+		return
+	_heart_timer -= dt
+	if _heart_timer > 0.0:
+		return
+	var interval: float = AmbientScheduler.heartbeat_interval(_menace)
+	if reduced_effects:
+		interval = maxf(interval, HEART_REDUCED_INTERVAL_S)
+	_heart_timer = interval
+	var level: float = clampf(
+		(_menace - AmbientScheduler.HEART_THRESHOLD) / (1.0 - AmbientScheduler.HEART_THRESHOLD),
+		0.0,
+		1.0
+	)
+	if allow_at(SfxSynth.HEARTBEAT, int(_clock_s * 1000.0)):
+		_start(SfxSynth.HEARTBEAT, null, lerpf(HEART_MIN_DB, HEART_MAX_DB, level))
+		_heartbeats_started += 1
+
+
+func _apply_event_volumes() -> void:
+	var mix_db: float = linear_to_db(maxf(_theme_mix, 0.001))
+	for i: int in _event_players.size():
+		_event_players[i].volume_db = _event_base_db[i] + mix_db
+
+
+func _set_bed_fade(value: float, index: int) -> void:
+	_bed_fade_db[index] = value
+	if index < _ambience_players.size():
+		_ambience_players[index].volume_db = value + _bed_duck_db
+
+
+func _apply_bed_volumes() -> void:
+	for i: int in _ambience_players.size():
+		_ambience_players[i].volume_db = _bed_fade_db[i] + _bed_duck_db
 
 
 ## Fine di uno stream di bed: se è ancora quello richiesto lo si rilancia (dissolvenza lunga

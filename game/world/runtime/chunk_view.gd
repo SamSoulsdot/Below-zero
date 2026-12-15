@@ -3,9 +3,10 @@ extends Node2D
 ## Vista di un chunk: pavimento e pareti come due TileMapLayer, cristalli come sprite.
 ##
 ## Non contiene logica di gioco: legge il `WorldModel` e disegna. Cristalli, puntelli e
-## oggetti di scena (codici `decor` 4..11) vivono nel nodo `entities` (ordinamento per y
-## condiviso con il giocatore) e sono liberati con la vista. Le decalcomanie del pavimento
-## (codici 32..37) sono uno strato di tessere sopra il pavimento e sotto il giocatore.
+## oggetti di scena (codici `decor` 4..23, varianti «usate» 44..47, 49) vivono nel nodo
+## `entities` (ordinamento per y condiviso con il giocatore) e sono liberati con la vista.
+## Le decalcomanie del pavimento (codici 32..37) sono uno strato di tessere sopra il
+## pavimento e sotto il giocatore.
 
 const CRYSTAL_TEXTURE: String = "res://assets/art/crystal.png"
 const CRYSTAL_SIZE: Vector2i = Vector2i(16, 24)
@@ -22,8 +23,12 @@ const SUPPORT_ANCHOR: Vector2 = Vector2(8.0, 23.0)
 const SUPPORT_FOOT_Y: float = 13.0
 
 ## Oggetti di scena della Crosta (`props_crosta.png`: 8 colonne = codici 4..11, 2 righe =
-## varianti), addossati alla parete nord come i cristalli.
+## varianti), addossati alla parete nord come i cristalli. Oggetti interagibili e scenografia
+## (`props_objects.png`: 12 colonne = codici 12..23, riga 1 = variante «usata»/B) e il loro strato
+## luminoso (`props_objects_glow.png`: solo spie, schermo, brillii, cristalli; non illuminato).
 const PROPS_TEXTURE: String = "res://assets/art/props_crosta.png"
+const OBJECTS_TEXTURE: String = "res://assets/art/props_objects.png"
+const OBJECTS_GLOW_TEXTURE: String = "res://assets/art/props_objects_glow.png"
 const PROP_SIZE: Vector2i = Vector2i(16, 24)
 const PROP_ANCHOR: Vector2 = Vector2(8.0, 23.0)
 ## Il piede dell'oggetto sta 7 px dentro la cella (la parete nord ha 6 px di fronte).
@@ -32,6 +37,7 @@ const PROP_FOOT_Y: float = 7.0
 const LAMP_LIGHT_OFFSET: Vector2 = Vector2(0.0, -15.0)
 
 static var _lamp_material: CanvasItemMaterial = null
+static var _textures: Array[Texture2D] = []
 
 var key: Vector2i = Vector2i.ZERO
 
@@ -44,6 +50,9 @@ var _supports: Dictionary[Vector2i, Sprite2D] = {}
 var _crystals: Dictionary[Vector2i, Sprite2D] = {}
 var _props: Dictionary[Vector2i, Sprite2D] = {}
 var _lamps: Array[Sprite2D] = []
+## Parallelo a `_lamps`: 1 per la lampada di servizio accesa (rifugio), 0 per le altre.
+var _lamp_flags: PackedByteArray = PackedByteArray()
+var _glows: Dictionary[Vector2i, Sprite2D] = {}
 var _entities: Node2D
 var _fragile_zones: Dictionary[Vector2i, bool] = {}
 
@@ -113,6 +122,16 @@ func update_cell(model: WorldModel, cell: Vector2i) -> void:
 		var prop: Sprite2D = _props.get(cell + offset)
 		if prop != null:
 			prop.visible = _crystal_valid(model, cell + offset)
+
+
+## Ridisegna lo sprite (e lo strato luminoso) della cella dopo un cambio di `decor`
+## (`WorldModel.decor_changed`): nessuna ricostruzione del terreno.
+func update_decor(model: WorldModel, cell: Vector2i) -> void:
+	if _entities == null:
+		return
+	_remove_prop(cell)
+	_make_prop(model, cell, _decor_at(model, cell))
+	_put_decal(model, cell, cell - key * WorldParams.CHUNK_SIZE, _decor_at(model, cell))
 
 
 ## Valore `decor` di una cella globale (0 fuori dal chunk generato).
@@ -189,6 +208,21 @@ func lamp_points() -> PackedVector2Array:
 	return points
 
 
+## Numero di lampade (visibili o no) del chunk, per scorrerle senza allocare con `lamp_info`.
+func lamp_count() -> int:
+	return _lamps.size()
+
+
+## `Vector3(x, y, flag)` della lampada `index`: posizione della lampadina (px, mondo) e flag
+## 0 = lampada da cantiere, 1 = lampada di servizio accesa (rifugio), -1 = non visibile.
+func lamp_info(index: int) -> Vector3:
+	var sprite: Sprite2D = _lamps[index]
+	if not sprite.visible:
+		return Vector3(0.0, 0.0, -1.0)
+	var point: Vector2 = sprite.position + LAMP_LIGHT_OFFSET
+	return Vector3(point.x, point.y, float(_lamp_flags[index]))
+
+
 ## Numero di sprite di oggetti di scena (visibili o no) di questa vista.
 func prop_count() -> int:
 	return _props.size()
@@ -197,6 +231,11 @@ func prop_count() -> int:
 ## Lo sprite dell'oggetto di scena in `cell` (null se assente).
 func prop_sprite(cell: Vector2i) -> Sprite2D:
 	return _props.get(cell)
+
+
+## Lo strato luminoso (figlio dello sprite) dell'oggetto in `cell` (null se assente).
+func glow_sprite(cell: Vector2i) -> Sprite2D:
+	return _glows.get(cell)
 
 
 ## Vero se la cella ha una decalcomania disegnata.
@@ -212,7 +251,9 @@ func release() -> void:
 	for sprite: Sprite2D in _props.values():
 		sprite.queue_free()
 	_props.clear()
+	_glows.clear()
 	_lamps.clear()
+	_lamp_flags.clear()
 	for sprite: Sprite2D in _supports.values():
 		sprite.queue_free()
 	_supports.clear()
@@ -245,35 +286,76 @@ func _build_crystals(model: WorldModel) -> void:
 		_crystals[cell] = sprite
 
 
-## Oggetti di scena (codici 4..11): sprite nel nodo `entities`, uno per cella.
+## Oggetti di scena (codici 4..23 e varianti usate): sprite nel nodo `entities`, uno per cella.
 func _build_props(model: WorldModel) -> void:
 	var chunk: ChunkData = model.get_chunk(key)
-	var texture: Texture2D = load(PROPS_TEXTURE) as Texture2D
 	var side: int = WorldParams.CHUNK_SIZE
 	for index: int in chunk.decor.size():
 		var code: int = chunk.decor[index]
-		if code < ChunkData.DECOR_PROP_FIRST or code > ChunkData.DECOR_PROP_LAST:
+		if ChunkTiler.prop_sheet(code) == ChunkTiler.SHEET_NONE:
 			continue
-		var cell: Vector2i = key * side + Vector2i(index % side, index / side)
-		var tile: Vector2i = ChunkTiler.prop_tile(
-			code, ChunkTiler.variant_hash(model.world_seed, cell)
-		)
-		var sprite: Sprite2D = Sprite2D.new()
-		sprite.texture = texture
-		sprite.region_enabled = true
-		sprite.region_rect = Rect2(Vector2(tile * PROP_SIZE), Vector2(PROP_SIZE))
-		sprite.centered = false
-		sprite.offset = -PROP_ANCHOR
-		sprite.position = Vector2(cell * WorldParams.CELL_PX) + Vector2(8.0, PROP_FOOT_Y)
-		sprite.visible = _crystal_valid(model, cell)
-		if code == ChunkData.DECOR_LAMP:
-			sprite.material = _get_lamp_material()
-			_lamps.append(sprite)
-		_entities.add_child(sprite)
-		_props[cell] = sprite
+		_make_prop(model, key * side + Vector2i(index % side, index / side), code)
 
 
-## La lampada si disegna sempre accesa (non dipende dalla luce del giocatore).
+## Crea lo sprite (e l'eventuale strato luminoso) del `code` in `cell`, se ne ha uno.
+func _make_prop(model: WorldModel, cell: Vector2i, code: int) -> void:
+	var vhash: int = ChunkTiler.variant_hash(model.world_seed, cell)
+	var tile: Vector2i = ChunkTiler.prop_tile(code, vhash)
+	if tile == ChunkTiler.NO_TILE:
+		return
+	var sprite: Sprite2D = Sprite2D.new()
+	sprite.texture = _texture(0 if ChunkTiler.prop_sheet(code) == ChunkTiler.SHEET_CROSTA else 1)
+	_place_prop(sprite, cell, tile)
+	sprite.visible = _crystal_valid(model, cell)
+	if ChunkTiler.is_lit_lamp(code):
+		sprite.material = _get_lamp_material()
+		_lamps.append(sprite)
+		_lamp_flags.append(1 if ChunkTiler.is_refuge_lamp(code) else 0)
+	var glow_tile: Vector2i = ChunkTiler.glow_tile(code, vhash)
+	if glow_tile != ChunkTiler.NO_TILE:
+		var glow: Sprite2D = Sprite2D.new()
+		glow.texture = _texture(2)
+		_place_prop(glow, Vector2i.ZERO, glow_tile)
+		glow.position = Vector2.ZERO
+		glow.material = _get_lamp_material()
+		sprite.add_child(glow)
+		_glows[cell] = glow
+	_entities.add_child(sprite)
+	_props[cell] = sprite
+
+
+func _place_prop(sprite: Sprite2D, cell: Vector2i, tile: Vector2i) -> void:
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(Vector2(tile * PROP_SIZE), Vector2(PROP_SIZE))
+	sprite.centered = false
+	sprite.offset = -PROP_ANCHOR
+	sprite.position = Vector2(cell * WorldParams.CELL_PX) + Vector2(8.0, PROP_FOOT_Y)
+
+
+## Toglie (e libera) lo sprite della cella, comprese lampada e strato luminoso.
+func _remove_prop(cell: Vector2i) -> void:
+	var sprite: Sprite2D = _props.get(cell)
+	if sprite == null:
+		return
+	var lamp_index: int = _lamps.find(sprite)
+	if lamp_index >= 0:
+		_lamps.remove_at(lamp_index)
+		_lamp_flags.remove_at(lamp_index)
+	_glows.erase(cell)
+	_props.erase(cell)
+	sprite.queue_free()
+
+
+## Texture condivisa: 0 = crosta, 1 = oggetti, 2 = strato luminoso degli oggetti.
+static func _texture(index: int) -> Texture2D:
+	if _textures.is_empty():
+		_textures.append(load(PROPS_TEXTURE) as Texture2D)
+		_textures.append(load(OBJECTS_TEXTURE) as Texture2D)
+		_textures.append(load(OBJECTS_GLOW_TEXTURE) as Texture2D)
+	return _textures[index]
+
+
+## Lampade e strati luminosi si disegnano sempre accesi (non dipendono dalla luce del giocatore).
 static func _get_lamp_material() -> CanvasItemMaterial:
 	if _lamp_material == null:
 		_lamp_material = CanvasItemMaterial.new()

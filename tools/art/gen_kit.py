@@ -18,6 +18,7 @@ import player  # noqa: E402
 import props  # noqa: E402
 import extras  # noqa: E402
 import props_crosta  # noqa: E402
+import props_objects  # noqa: E402
 import creature  # noqa: E402
 
 DEFAULT_OUT = os.path.normpath(os.path.join(HERE, "..", "..", "game", "assets", "art"))
@@ -32,6 +33,8 @@ ASSETS = (
     ("support", "support.png", "Puntello di legno 16x24; ancora (8,23)"),
     ("backpack", "backpack.png", "Zaino a terra 16x16 con bagliore ambra a stella; ancora (8,15)"),
     ("props_crosta", "props_crosta.png", "Oggetti di scena della Crosta 128x48: 8 colonne (codici decor 4..11: montante, telaio, lampada, cassa, barile, carrello, stalagmite, rastrelliera) x 2 righe (varianti A/B) di tessere 16x24; ancora (8,23)"),
+    ("props_objects", "props_objects.png", "Oggetti interagibili e scenografia 192x48: 12 colonne (codici decor 12..23: cassa di rifornimenti, colonnina di carica, armadietto, lampada di servizio, reperto, terminale, grappolo di cristalli, colonne di basalto, pila di travi, serbatoio, argano, tubature) x 2 righe (colonne 0..3: intatto/usato = codici 12..15 e 44..47; colonna 4 e 5 riga 1 vuote; scenografia: varianti A/B) di tessere 16x24; ancora (8,23); oggetti neutri senza scritte"),
+    ("props_objects_glow", "props_objects_glow.png", "Strato luminoso di props_objects 192x48: solo i pixel emissivi (spie, schermo, brillii, cristalli) da disegnare non illuminati sopra lo sprite"),
     ("floor_decals", "floor_decals.png", "Decalcomanie del pavimento 96x16: 6 tessere 16x16 (codici decor 32..37: rotaia H, rotaia V, assi, pozzanghera, cavo, fuliggine)"),
     ("creature", "creature.png", "Creatura da imboscata 32x32, 6x5 fotogrammi; riga 0 agguato (2), 1 Sud (4), 2 Nord (4), 3 Est (4; Ovest = specchio), 4 telegraph (2) + attacco (2) verso Sud; ancora (16,31)"),
     ("shade", "shade.png", "Sagoma ambigua 24x32, 4 livelli di dissolvenza a dither Bayer affiancati (96x32); alpha 0/255; ancora (12,31)"),
@@ -60,6 +63,8 @@ def generate(out_dir: str) -> None:
                      ("creature.png", creature.build_creature()), ("shade.png", creature.build_shade()),
                      ("hud_icons.png", extras.hud_icons()),
                      ("props_crosta.png", props_crosta.props_atlas()),
+                     ("props_objects.png", props_objects.objects_sheet()),
+                     ("props_objects_glow.png", props_objects.objects_glow_sheet()),
                      ("floor_decals.png", props_crosta.floor_decals())):
         wr(fn, grid.w, grid.h, grid.to_rgba())
     wr("light_lamp.png", 320, 320, props.lamp())

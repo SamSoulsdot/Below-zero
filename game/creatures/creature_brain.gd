@@ -24,6 +24,8 @@ const SALT_DWELL: int = 3
 const SALT_CUE_FIRST: int = 4
 const SALT_CUE_GAP: int = 5
 const SALT_CUE_KIND: int = 6
+const SALT_LOOK: int = 7
+const SALT_SEARCH_TIME: int = 8
 ## Segnali sonori emessi come eventi dal cervello (l'attore li trasforma in `cue_requested`).
 const EVENT_CUE_SCRAPE: StringName = &"cue_scrape"
 const EVENT_CUE_BREATH: StringName = &"cue_breath"
@@ -33,6 +35,18 @@ const EVENT_CUE_BREATH: StringName = &"cue_breath"
 const MAX_SAVED_TIMER: float = 600.0
 ## Limite dei contatori salvati (ronde, segnali).
 const MAX_SAVED_COUNT: int = 1000000
+## Fasi della ricerca (SEARCH): attesa sul posto (anche formato 2 senza campi di ricerca) o
+## tragitto verso la meta.
+const PHASE_LOOK: int = 0
+const PHASE_GO: int = 1
+## Tipi di ricerca: calma alla tana (comportamento storico), giocatore perso, rumore.
+const KIND_PLAIN: int = 0
+const KIND_LOST: int = 1
+const KIND_NOISE: int = 2
+## Attesa massima (s) della mappa verso la meta prima di guardarsi intorno sul posto.
+const SEARCH_MAP_WAIT: float = 1.0
+## Distanza minima (celle) tra la meta attuale e una nuova sorgente di rumore per ripartire.
+const RETARGET_MIN_CELLS: int = 3
 
 var _def: CreatureDef
 var _lair_cell: Vector2i = Vector2i.ZERO
@@ -56,6 +70,20 @@ var _cue_index: int = 0
 ## Vero se la ritirata in corso segue una ronda: alla tana la creatura si calma (nessun
 ## nuovo allarme immediato).
 var _retreat_calm: bool = false
+var _search_map: DistanceMap
+var _search_phase: int = PHASE_LOOK
+var _search_kind: int = KIND_PLAIN
+var _search_target: Vector2i = NO_CELL
+var _search_count: int = 0
+var _look_time: float = 0.0
+var _search_wait: float = 0.0
+var _noise_retarget: float = 0.0
+var _refuge_time: float = 0.0
+## Ultima cella in cui il giocatore è stato percepito (vista o udito): meta della ricerca.
+var _last_known: Vector2i = NO_CELL
+## Scratch del tick corrente (impostati all'inizio di `tick`).
+var _in_refuge: bool = false
+var _noise_audible: bool = false
 
 
 ## Inizializza la creatura in agguato alla tana.
@@ -74,6 +102,15 @@ func setup(def: CreatureDef, lair_cell: Vector2i) -> void:
 	_cue_timer = 0.0
 	_cue_index = 0
 	_retreat_calm = false
+	_search_phase = PHASE_LOOK
+	_search_kind = KIND_PLAIN
+	_search_target = NO_CELL
+	_search_count = 0
+	_look_time = 0.0
+	_search_wait = 0.0
+	_noise_retarget = 0.0
+	_refuge_time = 0.0
+	_last_known = NO_CELL
 
 
 ## Abilita le ronde: gli intervalli dipendono solo da `(seed_value, indice di ronda)`.
@@ -122,6 +159,11 @@ func to_dict() -> Dictionary:
 		"cue_timer": clampf(_cue_timer, 0.0, MAX_SAVED_TIMER),
 		"cue_index": clampi(_cue_index, 0, MAX_SAVED_COUNT),
 		"calm": _retreat_calm,
+		"search_phase": _search_phase,
+		"search_kind": _search_kind,
+		"search_count": clampi(_search_count, 0, MAX_SAVED_COUNT),
+		"look_time": clampf(_look_time, 0.0, MAX_SAVED_TIMER),
+		"search_target": _target_list(),
 	}
 
 
@@ -150,7 +192,17 @@ func from_dict(data: Dictionary) -> bool:
 	_cue_timer = parsed["cue_timer"]
 	_cue_index = parsed["cue_index"]
 	_retreat_calm = parsed["calm"]
+	_search_phase = parsed["search_phase"]
+	_search_kind = parsed["search_kind"]
+	_search_count = parsed["search_count"]
+	_look_time = parsed["look_time"]
+	_search_target = parsed["search_target"]
 	_prowl_stuck = 0.0
+	_search_wait = 0.0
+	_noise_retarget = 0.0
+	_refuge_time = 0.0
+	_last_known = NO_CELL
+	_normalize_search()
 	if _state == State.TELEGRAPH or _state == State.ATTACK:
 		_enter(State.ALERT)
 		_light_time = 0.0
@@ -201,10 +253,18 @@ func _parse_save(data: Dictionary) -> Dictionary:
 		"cue_timer": 0.0,
 		"cue_index": 0,
 		"calm": false,
+		"search_phase": PHASE_LOOK,
+		"search_kind": KIND_PLAIN,
+		"search_count": 0,
+		"look_time": 0.0,
+		"search_target": NO_CELL,
 	}
 	if int(version) == 1:
 		return result
-	return _parse_prowl_fields(data, result)
+	result = _parse_prowl_fields(data, result)
+	if result.is_empty():
+		return result
+	return _parse_search_fields(data, result)
 
 
 ## Campi di ronda del formato 2: tutti obbligatori e validi, altrimenti dizionario vuoto.
@@ -231,9 +291,99 @@ func _parse_prowl_fields(data: Dictionary, result: Dictionary) -> Dictionary:
 	return result
 
 
+## Campi di ricerca (ciclo 4) del formato 2: tutti OPZIONALI (assenti nei salvataggi più
+## vecchi: valori predefiniti), ma se presenti devono essere validi.
+func _parse_search_fields(data: Dictionary, result: Dictionary) -> Dictionary:
+	if data.has("search_phase"):
+		var phase: Variant = _int_of(data["search_phase"])
+		if phase == null or int(phase) < PHASE_LOOK or int(phase) > PHASE_GO:
+			return {}
+		result["search_phase"] = int(phase)
+	if data.has("search_kind"):
+		var kind: Variant = _int_of(data["search_kind"])
+		if kind == null or int(kind) < KIND_PLAIN or int(kind) > KIND_NOISE:
+			return {}
+		result["search_kind"] = int(kind)
+	if data.has("search_count"):
+		var count: Variant = _int_of(data["search_count"])
+		if count == null or int(count) < 0:
+			return {}
+		result["search_count"] = mini(int(count), MAX_SAVED_COUNT)
+	if data.has("look_time"):
+		var look: Variant = _timer_of(data["look_time"])
+		if look == null:
+			return {}
+		result["look_time"] = float(look)
+	if data.has("search_target"):
+		var target: Variant = _parse_target(data["search_target"])
+		if target == null:
+			return {}
+		result["search_target"] = target
+	return result
+
+
+## Meta salvata `[x, y]` (o `[]` = nessuna) come Vector2i; null se malformata.
+static func _parse_target(value: Variant) -> Variant:
+	if not (value is Array):
+		return null
+	var list: Array = value
+	if list.is_empty():
+		return NO_CELL
+	if list.size() != 2:
+		return null
+	var target_x: Variant = _int_of(list[0])
+	var target_y: Variant = _int_of(list[1])
+	if target_x == null or target_y == null:
+		return null
+	return Vector2i(int(target_x), int(target_y))
+
+
+func _target_list() -> Array:
+	if _search_target == NO_CELL:
+		return []
+	return [_search_target.x, _search_target.y]
+
+
+## Una ricerca in corso senza meta (o fuori da SEARCH) non può essere in fase di tragitto.
+func _normalize_search() -> void:
+	if _state != State.SEARCH:
+		_search_phase = PHASE_LOOK
+		_search_kind = KIND_PLAIN
+		_search_target = NO_CELL
+	elif _search_target == NO_CELL:
+		_search_phase = PHASE_LOOK
+
+
 ## Mappa di distanze dal giocatore, condivisa e fornita dal chiamante.
 func set_distance_map(map: DistanceMap) -> void:
 	_map = map
+
+
+## Mappa di distanze verso la meta della ricerca (la ricostruisce il chiamante quando
+## `wants_search_map()` è vero e la meta non è quella della mappa). Senza mappa la ricerca si
+## svolge sul posto.
+func set_search_map(map: DistanceMap) -> void:
+	_search_map = map
+
+
+## Vero se sta andando verso una meta di ricerca (serve la mappa verso `search_target()`).
+func wants_search_map() -> bool:
+	return _state == State.SEARCH and _search_phase == PHASE_GO and _search_target != NO_CELL
+
+
+## Meta della ricerca in corso (`NO_CELL` se nessuna).
+func search_target() -> Vector2i:
+	return _search_target
+
+
+## Ritirata tranquilla (nessun nuovo allarme alla tana): per una creatura che si trova dove non
+## deve stare (es. dentro il raggio di un rifugio appena acceso). Ignorata se dormiente o già
+## in ritirata.
+func calm_retreat() -> void:
+	if _state == State.DORMANT or _state == State.RETREAT:
+		return
+	var ignored: Array[StringName] = []
+	_start_retreat(ignored, true)
 
 
 ## Stato corrente.
@@ -248,9 +398,12 @@ func get_lair_cell() -> Vector2i:
 
 ## Un tick. `input`: creature_pos (Vector2 px), player_pos (Vector2 px), noise (float),
 ## light_on_creature (float 0..1), player_has_line_of_sight (bool); facoltativi: lamp_low
-## (bool, lampada al minimo), safe_zone (bool, il giocatore è nella zona sicura della base).
+## (bool, lampada al minimo), safe_zone (bool, il giocatore è nella zona sicura della base),
+## refuge (bool, il giocatore è in un rifugio), creature_facing (Vector2, verso cui guarda la
+## creatura: in ricerca la vista è un cono; nullo = nessun cono).
 ## Restituisce: state (int), move_target_cell (Vector2i o NO_CELL), speed_cells_per_s (float),
-## telegraph_progress (float 0..1), events (Array[StringName]; &"attack_hit" ha anche `damage`).
+## telegraph_progress (float 0..1), look_dir (Vector2, direzione dello sguardo in ricerca, nulla
+## altrimenti), events (Array[StringName]; &"attack_hit" ha anche `damage`).
 func tick(delta: float, input: Dictionary) -> Dictionary:
 	var events: Array[StringName] = []
 	var result: Dictionary = {
@@ -258,6 +411,7 @@ func tick(delta: float, input: Dictionary) -> Dictionary:
 		"move_target_cell": NO_CELL,
 		"speed_cells_per_s": 0.0,
 		"telegraph_progress": 0.0,
+		"look_dir": Vector2.ZERO,
 		"events": events,
 	}
 	var creature_pos: Vector2 = input.get("creature_pos", Vector2.ZERO)
@@ -267,9 +421,13 @@ func tick(delta: float, input: Dictionary) -> Dictionary:
 	var has_los: bool = input.get("player_has_line_of_sight", false)
 	var lamp_low: bool = input.get("lamp_low", false)
 	var safe_zone: bool = input.get("safe_zone", false)
+	var refuge: bool = input.get("refuge", false)
+	var creature_facing: Vector2 = input.get("creature_facing", Vector2.ZERO)
 	var dist: float = creature_pos.distance_to(player_pos) / CELL_PX
 	var creature_cell: Vector2i = _cell_of(creature_pos)
+	var player_cell: Vector2i = _cell_of(player_pos)
 	_creature_pos = creature_pos
+	_in_refuge = refuge
 
 	_state_time += delta
 	_cooldown = maxf(_cooldown - delta, 0.0)
@@ -281,13 +439,23 @@ func tick(delta: float, input: Dictionary) -> Dictionary:
 	else:
 		_light_time = 0.0
 
-	var stimulus: bool = (
-		not safe_zone
-		and (
-			(noise > 0.0 and dist <= _def.hearing_radius_cells * noise)
-			or (has_los and dist <= _def.sight_radius_cells)
-		)
+	# Né base né rifugio: lì il giocatore non viene percepito (nessun cheat altrove: la vista
+	# vuole linea libera, distanza e, in ricerca, il cono davanti alla creatura).
+	var perceivable: bool = not safe_zone and not refuge
+	var hears: bool = noise > 0.0 and dist <= _def.hearing_radius_cells * noise
+	var sees: bool = (
+		has_los
+		and dist <= _def.sight_radius_cells
+		and _in_view(creature_pos, player_pos, creature_facing, dist)
 	)
+	var stimulus: bool = perceivable and (hears or sees)
+	_noise_audible = (
+		perceivable
+		and noise >= _def.investigate_noise_min
+		and dist <= _def.investigate_radius_cells * noise
+	)
+	if perceivable and (hears or (has_los and dist <= _def.lose_interest_distance_cells)):
+		_last_known = player_cell
 	# La base è una zona sicura: nessuna creatura attiva vi resta (si ritira, senza colpire).
 	if safe_zone and _is_engaged():
 		_start_retreat(events, true)
@@ -300,11 +468,15 @@ func tick(delta: float, input: Dictionary) -> Dictionary:
 	):
 		_start_retreat(events)
 
+	_tick_refuge(delta, refuge, events)
+
 	match _state:
 		State.DORMANT:
 			if stimulus:
 				_enter(State.ALERT)
 				events.append(&"alerted")
+			elif _noise_audible and _cooldown <= 0.0:
+				_begin_search(events, player_cell, KIND_NOISE)
 			else:
 				_tick_dormant(delta, dist, light, safe_zone, events)
 		State.ALERT:
@@ -320,9 +492,11 @@ func tick(delta: float, input: Dictionary) -> Dictionary:
 		State.RETREAT:
 			_tick_retreat(dist, events, result)
 		State.SEARCH:
-			_tick_search(stimulus, events)
+			_tick_search(delta, stimulus, creature_cell, player_cell, events, result)
 		State.PROWL:
-			var escalate: bool = _prowl_escalates(dist, noise, has_los, lamp_low, stimulus)
+			var escalate: bool = (
+				not refuge and _prowl_escalates(dist, noise, has_los, lamp_low, stimulus)
+			)
 			_tick_prowl(delta, creature_cell, dist, escalate, events, result)
 
 	result["state"] = int(_state)
@@ -333,11 +507,11 @@ func _tick_chase(
 	creature_cell: Vector2i, dist: float, events: Array[StringName], result: Dictionary
 ) -> void:
 	if dist > _def.lose_interest_distance_cells:
-		_enter(State.SEARCH)
+		_begin_search(events, _last_known, KIND_LOST)
 		events.append(&"lost_player")
 		return
 	if dist <= _def.attack_range_cells:
-		if _cooldown <= 0.0:
+		if _cooldown <= 0.0 and not _in_refuge:
 			_enter(State.TELEGRAPH)
 			events.append(&"telegraph_started")
 		return
@@ -350,7 +524,8 @@ func _tick_chase(
 
 
 func _tick_telegraph(dist: float, events: Array[StringName], result: Dictionary) -> void:
-	if dist > _def.attack_range_cells * TELEGRAPH_BREAK_FACTOR:
+	# In un rifugio nessun colpo: l'attacco in preparazione si annulla subito.
+	if _in_refuge or dist > _def.attack_range_cells * TELEGRAPH_BREAK_FACTOR:
 		_enter(State.CHASE)
 		return
 	if _state_time < _def.telegraph_duration:
@@ -373,12 +548,13 @@ func _tick_retreat(dist: float, events: Array[StringName], result: Dictionary) -
 		return
 	if not _arrived_reported():
 		events.append(&"returned_to_lair")
-	if _retreat_calm:
-		# Dopo una ronda (o in zona sicura) la creatura si calma: attenzione, poi sonno.
+	if _retreat_calm or _in_refuge:
+		# Dopo una ronda (o in zona sicura, o con il giocatore in un rifugio) la creatura si
+		# calma: attenzione, poi sonno.
 		_retreat_calm = false
-		_enter(State.SEARCH)
+		_enter_plain_search()
 	elif dist > _def.lose_interest_distance_cells:
-		_enter(State.SEARCH)
+		_enter_plain_search()
 	elif _cooldown <= 0.0:
 		_enter(State.ALERT)
 		events.append(&"alerted")
@@ -516,15 +692,155 @@ static func _span(hash_value: int, low: float, high: float) -> float:
 	return low + float(hash_value % 1001) / 1000.0 * (high - low)
 
 
-func _tick_search(stimulus: bool, events: Array[StringName]) -> void:
+## Ricerca: tragitto cauto verso la meta (ultima posizione nota o sorgente del rumore), attesa
+## con giri di testa a tempi deterministici, poi ritorno alla tana. Un indizio (vista nel cono,
+## udito) porta sempre a ALERT, mai direttamente a un attacco.
+func _tick_search(
+	delta: float,
+	stimulus: bool,
+	creature_cell: Vector2i,
+	player_cell: Vector2i,
+	events: Array[StringName],
+	result: Dictionary
+) -> void:
 	if stimulus:
 		_enter(State.ALERT)
 		events.append(&"alerted")
-	elif _state_time >= _def.search_time:
-		if _at_lair():
-			_enter(State.DORMANT)
-		else:
-			_start_retreat(events)
+		return
+	_noise_retarget = maxf(_noise_retarget - delta, 0.0)
+	if _should_retarget(player_cell):
+		_begin_search(events, player_cell, KIND_NOISE)
+		return
+	if _search_phase == PHASE_GO:
+		_tick_search_go(delta, creature_cell, result)
+		return
+	_look_time += delta
+	result["look_dir"] = _look_dir()
+	if _state_time < _look_duration():
+		return
+	if _at_lair():
+		_enter(State.DORMANT)
+	else:
+		_start_retreat(events)
+
+
+## Rumore forte che continua (o nuovo) mentre cerca: la meta si sposta alla nuova sorgente, al
+## più ogni `investigate_retarget_interval` e solo se la sorgente dista almeno 3 celle.
+func _should_retarget(player_cell: Vector2i) -> bool:
+	if not _noise_audible or _noise_retarget > 0.0 or _cooldown > 0.0 or _search_map == null:
+		return false
+	if _search_target == NO_CELL:
+		return true
+	var offset: Vector2i = player_cell - _search_target
+	return maxi(absi(offset.x), absi(offset.y)) >= RETARGET_MIN_CELLS
+
+
+func _tick_search_go(delta: float, creature_cell: Vector2i, result: Dictionary) -> void:
+	if _state_time >= _def.search_go_max or _search_map == null:
+		_begin_look()
+		return
+	# La mappa è quella della meta solo se la meta ha distanza 0: altrimenti il chiamante la sta
+	# ricostruendo (si attende al più `SEARCH_MAP_WAIT`).
+	if _search_map.distance_at(_search_target) != 0:
+		_search_wait += delta
+		if _search_wait >= SEARCH_MAP_WAIT:
+			_begin_look()
+		return
+	var here: int = _search_map.distance_at(creature_cell)
+	if here < 0 or here <= 1:
+		_begin_look()
+		return
+	var step: Vector2i = _search_map.next_step(creature_cell)
+	if step == creature_cell:
+		_begin_look()
+		return
+	result["move_target_cell"] = step
+	result["speed_cells_per_s"] = _def.search_speed
+
+
+func _begin_look() -> void:
+	_search_phase = PHASE_LOOK
+	_look_time = 0.0
+	_state_time = 0.0
+
+
+## Avvia una ricerca verso `target` (`NO_CELL` = sul posto). Senza mappa si guarda sul posto.
+func _begin_search(events: Array[StringName], target: Vector2i, kind: int) -> void:
+	_enter(State.SEARCH)
+	_search_count = mini(_search_count + 1, MAX_SAVED_COUNT)
+	_search_kind = kind
+	_search_target = target
+	var can_go: bool = target != NO_CELL and _search_map != null
+	_search_phase = PHASE_GO if can_go else PHASE_LOOK
+	_look_time = 0.0
+	_search_wait = 0.0
+	_noise_retarget = _def.investigate_retarget_interval
+	if kind == KIND_NOISE:
+		events.append(&"investigate_started")
+
+
+## Attesa «calma» (alla tana dopo una ritirata, comportamento storico): sul posto, durata fissa.
+func _enter_plain_search() -> void:
+	_enter(State.SEARCH)
+	_search_kind = KIND_PLAIN
+	_search_phase = PHASE_LOOK
+	_search_target = NO_CELL
+	_look_time = 0.0
+
+
+## Durata (s) dell'attesa sul posto: fissa se calma, altrimenti `search_time` per un fattore
+## deterministico (hash di seme e contatore di ricerche).
+func _look_duration() -> float:
+	if _search_kind == KIND_PLAIN:
+		return _def.search_time
+	var unit: float = float(_hash(_search_count * 64 + 3, SALT_SEARCH_TIME) % 1001) / 1000.0
+	return _def.search_time * lerpf(_def.search_time_var_min, _def.search_time_var_max, unit)
+
+
+## Direzione dello sguardo in attesa: un giro ogni `search_turn_interval`, con angolo iniziale,
+## ampiezza (70-119 gradi) e verso deterministici.
+func _look_dir() -> Vector2:
+	var turn: int = int(_look_time / _def.search_turn_interval)
+	var base_index: int = _search_count * 64
+	var start: int = _hash(base_index, SALT_LOOK) % 360
+	var amplitude: int = 70 + _hash(base_index + 1, SALT_LOOK) % 50
+	var direction: int = 1 if _hash(base_index + 2, SALT_LOOK) % 2 == 0 else -1
+	return Vector2.from_angle(deg_to_rad(float(start + direction * amplitude * turn)))
+
+
+## Vero se il giocatore è nel campo visivo. Solo in ricerca (non calma) la vista è un cono
+## davanti alla creatura (tranne a distanza ravvicinata); altrove non c'è restrizione.
+func _in_view(creature_pos: Vector2, player_pos: Vector2, facing: Vector2, dist: float) -> bool:
+	if _state != State.SEARCH or _search_kind == KIND_PLAIN:
+		return true
+	if dist <= _def.search_view_close_cells:
+		return true
+	var direction: Vector2 = _look_dir() if _search_phase == PHASE_LOOK else facing
+	var to_player: Vector2 = player_pos - creature_pos
+	if direction.length_squared() < 0.0001 or to_player.length_squared() < 0.0001:
+		return true
+	var limit: float = cos(deg_to_rad(_def.search_view_half_angle_deg))
+	return to_player.normalized().dot(direction.normalized()) >= limit
+
+
+## Rifugio: dopo `refuge_lose_interest_time` s in ALERT/CHASE/TELEGRAPH/ATTACK con il giocatore
+## in un rifugio la creatura perde interesse (ricerca sul posto, poi ritorno alla tana).
+func _tick_refuge(delta: float, refuge: bool, events: Array[StringName]) -> void:
+	var active: bool = (
+		_state == State.ALERT
+		or _state == State.CHASE
+		or _state == State.TELEGRAPH
+		or _state == State.ATTACK
+	)
+	if not (refuge and active):
+		_refuge_time = 0.0
+		return
+	_refuge_time += delta
+	if _refuge_time < _def.refuge_lose_interest_time:
+		return
+	_refuge_time = 0.0
+	_begin_search(events, NO_CELL, KIND_LOST)
+	events.append(&"refuge_lost_interest")
 
 
 func _start_retreat(events: Array[StringName], calm: bool = false) -> void:
@@ -550,6 +866,10 @@ func _arrived_reported() -> bool:
 func _enter(next: State) -> void:
 	_state = next
 	_state_time = 0.0
+	if next != State.SEARCH:
+		_search_phase = PHASE_LOOK
+		_search_kind = KIND_PLAIN
+		_search_target = NO_CELL
 
 
 ## Vero se la creatura è (entro 2 px) al centro della tana.

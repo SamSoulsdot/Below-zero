@@ -16,7 +16,6 @@ const LEGACY_FORMAT_VERSION: int = 2
 ## (piano congelato + livelli): cambia solo il generatore dei chunk.
 const GEN_LEGACY: int = 2
 const GEN_LEVELS: int = 3
-const GEN_MODULES: int = 4
 const CHECKSUM_BYTES: int = 32
 const PREV_SUFFIX: String = ".prev"
 ## Numero massimo di archivi di spedizioni precedenti (mai sovrascritti).
@@ -55,7 +54,9 @@ static func save(
 
 ## Scrive il salvataggio multi-livello (formato 3). `stores` ha un DeltaStore per livello
 ## (1 per gen 2, 2 per gen 3), `level` è il livello attivo e `plan` il piano congelato
-## (obbligatorio in gen 3, ignorato in gen 2). `ERR_INVALID_PARAMETER` se incoerenti.
+## (obbligatorio in gen 3, ignorato in gen 2). `extras` porta i campi facoltativi `map`
+## (memoria della mappa, Array) e `journal` (registro, Dictionary).
+## `ERR_INVALID_PARAMETER` se incoerenti.
 static func save_levels(
 	path: String,
 	world_seed: int,
@@ -66,7 +67,7 @@ static func save_levels(
 	player_position: Vector2,
 	state: PlayerState = null,
 	creature_state: Dictionary = {},
-	map_state: Array = [],
+	extras: Dictionary = {},
 ) -> Error:
 	var expected: int = _expected_levels(gen_version)
 	if expected == 0 or stores.size() != expected or level < 0 or level >= expected:
@@ -76,7 +77,17 @@ static func save_levels(
 	var snapshot: PlayerState = state if state != null else PlayerState.new()
 	var level_list: Array = []
 	for store: DeltaStore in stores:
-		level_list.append({"delta": store.to_packed(), "deposits": store.deposits_to_packed()})
+		(
+			level_list
+			. append(
+				{
+					"delta": store.to_packed(),
+					"deposits": store.deposits_to_packed(),
+					# Facoltativo: stato degli oggetti usati (assente nei salvataggi precedenti).
+					"decor": store.decor_to_packed(),
+				}
+			)
+		)
 	var payload: Dictionary = {
 		"magic": MAGIC,
 		"format": FORMAT_VERSION,
@@ -92,13 +103,15 @@ static func save_levels(
 		"supports": snapshot.supports,
 		"creature": creature_state,
 		# Facoltativo: memoria della mappa per livello (assente nei salvataggi precedenti).
-		"map": map_state,
+		"map": extras.get("map", []),
+		# Facoltativo: registro della spedizione (assente nei salvataggi precedenti).
+		"journal": extras.get("journal", {}),
 	}
 	return _write_atomic(path, payload)
 
 
 ## Legge il salvataggio. Restituisce `{ok, source, seed, gen_version, plan, level, levels,
-## delta, player, state, creature, map}` (`map` è l'array grezzo della memoria della mappa,
+## delta, player, state, creature, map, journal}` (`map` è l'array grezzo della memoria della mappa,
 ## `[]` se assente o di forma errata: lo valida `MapMemory.from_packed`; `plan` è `null` in
 ## gen 2; `levels` ha un DeltaStore per livello; `delta` è `levels[0]`; `creature` è `{}` se
 ## assente o non valido: non invalida il mondo) oppure `{ok: false, reason}` con `reason` =
@@ -230,7 +243,7 @@ static func _expected_levels(gen_version: int) -> int:
 
 ## True per le generazioni costruite dal WorldPlan (3 e 4): il piano si salva congelato.
 static func _has_plan(gen_version: int) -> bool:
-	return gen_version == GEN_LEVELS or gen_version == GEN_MODULES
+	return gen_version >= GEN_LEVELS and WorldParams.is_supported_gen(gen_version)
 
 
 ## Memoria della mappa: solo un array con una voce `PackedByteArray` per livello; altrimenti
@@ -352,6 +365,10 @@ static func _parse_level(data: Dictionary) -> DeltaStore:
 	var store: DeltaStore = DeltaStore.from_packed(packed)
 	if store == null or not store.load_deposits(deposits):
 		return null
+	# Facoltativo e tollerante: uno stato degli oggetti malformato non scarta il mondo.
+	var decor: Variant = data.get("decor")
+	if decor is PackedInt32Array and not store.load_decor(decor):
+		push_warning("Stato degli oggetti non valido: gli oggetti ripartono intatti.")
 	return store
 
 
@@ -366,6 +383,7 @@ static func _result(
 	# La creatura non è essenziale: un valore non valido non scarta il mondo del giocatore.
 	var creature: Variant = payload.get("creature", {})
 	var map_raw: Variant = payload.get("map", [])
+	var journal: Variant = payload.get("journal", {})
 	return {
 		"ok": true,
 		"seed": payload["seed"],
@@ -378,6 +396,7 @@ static func _result(
 		"state": state,
 		"creature": creature if creature is Dictionary else {},
 		"map": _clean_map(map_raw, stores.size()),
+		"journal": journal if journal is Dictionary else {},
 	}
 
 

@@ -43,18 +43,20 @@ func test_level_noise_seed_and_supported_gens() -> void:
 	assert_eq(WorldParams.level_noise_seed(0x1_0000_0007, 0), 7, "ridotto a 32 bit")
 	assert_eq(WorldParams.level_noise_seed(7, 1), WorldParams.level_noise_seed(7, 1))
 	assert_ne(WorldParams.level_noise_seed(7, 1), WorldParams.level_noise_seed(8, 1))
-	assert_true(WorldParams.is_supported_gen(2))
-	assert_true(WorldParams.is_supported_gen(3))
-	assert_true(WorldParams.is_supported_gen(4))
+	for version: int in [2, 3, 4, 5]:
+		assert_true(WorldParams.is_supported_gen(version), "gen %d supportata" % version)
 	assert_false(WorldParams.is_supported_gen(1))
-	assert_false(WorldParams.is_supported_gen(5))
-	assert_eq(WorldParams.GEN_VERSION, 4)
+	assert_false(WorldParams.is_supported_gen(6))
+	assert_eq(WorldParams.GEN_VERSION, 5)
+	assert_eq(WorldParams.MODULES_GEN_VERSION, 4)
 	assert_eq(WorldParams.PLAN_GEN_VERSION, 3)
 	assert_eq(WorldParams.LEGACY_GEN_VERSION, 2)
 	assert_false(WorldParams.uses_plan(2))
-	assert_true(WorldParams.uses_plan(3) and WorldParams.uses_plan(4))
+	assert_true(WorldParams.uses_plan(3) and WorldParams.uses_plan(4) and WorldParams.uses_plan(5))
 	assert_false(WorldParams.uses_modules(3))
-	assert_true(WorldParams.uses_modules(4))
+	assert_true(WorldParams.uses_modules(4) and WorldParams.uses_modules(5))
+	assert_false(WorldParams.uses_objects(4))
+	assert_true(WorldParams.uses_objects(5))
 
 
 func test_shaft_same_xy_and_open_on_both_levels() -> void:

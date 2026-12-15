@@ -1,7 +1,8 @@
 extends TestCase
 ## Oggetti di scena e decalcomanie della Crosta: atlanti, resa della vista su un chunk
-## sintetico (codici 4..11 e 32..37), `nearest_lamps`, aggiornamenti dopo scavo/crollo e
-## `PropLights`. I chunk sono costruiti a mano: nessuna dipendenza dalla generazione.
+## sintetico (codici 4..11 e 32..37; i codici 12..23 e 44..49 sono in `test_object_props.gd`),
+## `nearest_lamps`, aggiornamenti dopo scavo/crollo e `PropLights`.
+## I chunk sono costruiti a mano: nessuna dipendenza dalla generazione.
 
 const KEY: Vector2i = Vector2i(2, 2)
 ## Riga locale di celle aperte con parete a nord (sede degli oggetti di scena).
@@ -71,7 +72,7 @@ func test_prop_atlas_has_a_valid_non_empty_tile_for_every_code() -> void:
 	if image == null:
 		return
 	assert_eq(image.get_size(), Vector2i(128, 48))
-	for code: int in range(ChunkData.DECOR_PROP_FIRST, ChunkData.DECOR_PROP_LAST + 1):
+	for code: int in range(ChunkData.DECOR_PROP_FIRST, ChunkData.DECOR_TOOL_RACK + 1):
 		for variant: int in 2:
 			var tile: Vector2i = ChunkTiler.prop_tile(code, variant << 1)
 			assert_eq(tile, Vector2i(code - 4, variant))
@@ -108,10 +109,14 @@ func test_decal_atlas_has_a_valid_non_empty_tile_for_every_code() -> void:
 
 
 func test_tile_lookups_reject_foreign_codes() -> void:
-	for code: int in [0, 1, 3, 12, 31, 38, 255]:
-		assert_eq(ChunkTiler.prop_tile(code, 0), ChunkTiler.NO_TILE)
-		assert_eq(ChunkTiler.decal_tile(code), ChunkTiler.NO_TILE)
+	# 12..23 sono oggetti (foglio props_objects), 44..47/49 le varianti usate; 48 = nessuno sprite.
+	for code: int in [0, 1, 3, 24, 31, 38, 43, 48, 50, 255]:
+		assert_eq(ChunkTiler.prop_tile(code, 0), ChunkTiler.NO_TILE, "prop %d" % code)
+		assert_eq(ChunkTiler.prop_sheet(code), ChunkTiler.SHEET_NONE)
+	for code: int in [0, 1, 3, 4, 11, 12, 23, 24, 31, 38, 44, 48, 255]:
+		assert_eq(ChunkTiler.decal_tile(code), ChunkTiler.NO_TILE, "decal %d" % code)
 	assert_eq(ChunkTiler.prop_tile(ChunkData.DECOR_LAMP, 0).x, 2)
+	assert_eq(ChunkTiler.prop_sheet(ChunkData.DECOR_LAMP), ChunkTiler.SHEET_CROSTA)
 
 
 func test_view_builds_every_code_without_errors() -> void:

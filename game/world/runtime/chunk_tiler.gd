@@ -15,6 +15,10 @@ const ROW_DEBRIS: int = 100
 const DEBRIS_VARIANTS: int = 4
 const NO_TILE: Vector2i = Vector2i(-1, -1)
 const SALT_VARIANT: int = 0x2001
+## Fogli degli sprite verticali 16×24 (props).
+const SHEET_NONE: int = -1
+const SHEET_CROSTA: int = 0
+const SHEET_OBJECTS: int = 1
 
 
 ## Materiale (0 terra … 3 roccia dura) di un tipo di terreno solido.
@@ -145,12 +149,62 @@ static func deposit_tile(deposit_value: int, variant_hash: int) -> Vector2i:
 	return Vector2i(variant_hash % 4, row)
 
 
-## Tessera dell'oggetto di scena (`props_crosta.png`: colonna = codice - 4, riga = variante A/B)
-## per un codice `decor` 4..11; `NO_TILE` se il codice non è un oggetto di scena.
+## Foglio di sprite di un codice `decor`: `SHEET_CROSTA` (`props_crosta.png`, codici 4..11),
+## `SHEET_OBJECTS` (`props_objects.png`, codici 12..23 e varianti usate 44..47, 49) o `SHEET_NONE`
+## (nessuno sprite: anche il reperto raccolto, 48).
+static func prop_sheet(code: int) -> int:
+	if code >= ChunkData.DECOR_PROP_FIRST and code <= ChunkData.DECOR_TOOL_RACK:
+		return SHEET_CROSTA
+	if code >= ChunkData.DECOR_OBJECT_FIRST and code <= ChunkData.DECOR_PROP_LAST:
+		return SHEET_OBJECTS
+	if code == ChunkData.used_variant(ChunkData.DECOR_FIND):
+		return SHEET_NONE
+	if ChunkData.is_used_object(code):
+		return SHEET_OBJECTS
+	return SHEET_NONE
+
+
+## Tessera dello sprite (colonna, riga) nel foglio di `prop_sheet(code)`; `NO_TILE` se il codice
+## non ha sprite. Crosta: colonna = codice - 4, riga = variante A/B. Oggetti: colonna = codice - 12;
+## riga 0 = intatto (scenografia 18..23: variante A), riga 1 = «usato» (scenografia: variante B).
 static func prop_tile(code: int, variant_hash: int) -> Vector2i:
-	if code < ChunkData.DECOR_PROP_FIRST or code > ChunkData.DECOR_PROP_LAST:
+	var sheet: int = prop_sheet(code)
+	if sheet == SHEET_CROSTA:
+		return Vector2i(code - ChunkData.DECOR_PROP_FIRST, (variant_hash >> 1) & 1)
+	if sheet != SHEET_OBJECTS:
 		return NO_TILE
-	return Vector2i(code - ChunkData.DECOR_PROP_FIRST, (variant_hash >> 1) & 1)
+	if ChunkData.is_used_object(code):
+		var base: int = code - ChunkData.OBJECT_USED_OFFSET
+		return Vector2i(
+			base - ChunkData.DECOR_OBJECT_FIRST, 0 if base == ChunkData.DECOR_TERMINAL else 1
+		)
+	var column: int = code - ChunkData.DECOR_OBJECT_FIRST
+	if code <= ChunkData.DECOR_OBJECT_LAST:
+		return Vector2i(column, 0)
+	return Vector2i(column, (variant_hash >> 1) & 1)
+
+
+## Tessera dello strato luminoso (`props_objects_glow.png`, stessa geometria del foglio oggetti):
+## spie, schermo, brillio, cristalli. `NO_TILE` se il codice non ha parti emissive.
+static func glow_tile(code: int, variant_hash: int) -> Vector2i:
+	var base: int = code - ChunkData.OBJECT_USED_OFFSET if ChunkData.is_used_object(code) else code
+	var terminal_always_lit: bool = base == ChunkData.DECOR_TERMINAL
+	var lit_object: bool = code == ChunkData.DECOR_CELL_RACK or code == ChunkData.DECOR_FIND
+	var scenery_crystals: bool = code == ChunkData.DECOR_SCENERY_FIRST
+	if terminal_always_lit or lit_object or scenery_crystals:
+		return prop_tile(code, variant_hash)
+	return NO_TILE
+
+
+## Vero se lo sprite è una lampada accesa (disegnata non illuminata e con luce ambra):
+## lampada da cantiere (6) o lampada di servizio accesa (47).
+static func is_lit_lamp(code: int) -> bool:
+	return code == ChunkData.DECOR_LAMP or is_refuge_lamp(code)
+
+
+## Vero per la lampada di servizio accesa (rifugio).
+static func is_refuge_lamp(code: int) -> bool:
+	return code == ChunkData.used_variant(ChunkData.DECOR_SERVICE_LAMP)
 
 
 ## Tessera della decalcomania (`floor_decals.png`, 6×1) per un codice `decor` 32..37.

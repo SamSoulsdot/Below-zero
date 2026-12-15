@@ -22,6 +22,7 @@ var hud: Hud
 var settings_panel: SettingsPanel
 var map_button: MapButton
 var map_view: MapView
+var station_panel: StationPanel
 var settings: GameSettings = GameSettings.new()
 
 @onready var _container: SubViewportContainer = $WorldViewportContainer
@@ -78,6 +79,12 @@ func _ready() -> void:
 	map_view.bind_controls(touch_controls)
 	map_button.pressed.connect(_on_map_button_pressed)
 	map_view.visibility_toggled.connect(_on_map_toggled)
+	station_panel = StationPanel.new()
+	_ui_layer.add_child(station_panel)
+	station_panel.bind(world_root)
+	station_panel.bind_controls(touch_controls)
+	station_panel.visibility_toggled.connect(_on_station_toggled)
+	world_root.station_requested.connect(_on_station_requested)
 	world_root.apply_settings(settings)
 	AudioDirector.apply_volumes(settings)
 	var postfx: ShaderMaterial = ShaderMaterial.new()
@@ -116,23 +123,44 @@ func _on_new_expedition() -> void:
 
 ## Il tempo di spedizione si ferma con la mappa aperta (C-31); il pannello impostazioni
 ## non si apre sopra la mappa.
-func _on_map_toggled(open: bool) -> void:
-	var paused: bool = open or settings_panel.is_open()
-	world_root.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
-	settings_panel.blocked = open
+func _on_map_toggled(_open: bool) -> void:
+	_apply_pause()
+
+
+## Il terminale della stazione apre il pannello (il mondo si ferma finché è aperto).
+func _on_station_requested() -> void:
+	if map_view.is_open() or settings_panel.is_open():
+		return
+	station_panel.open()
+
+
+func _on_station_toggled(_open: bool) -> void:
+	_apply_pause()
+
+
+## Il mondo è fermo se la mappa, la stazione o le impostazioni sono aperte; le impostazioni
+## non si aprono sopra la mappa né sopra la stazione.
+func _apply_pause() -> void:
+	var overlay: bool = map_view.is_open() or station_panel.is_open()
+	world_root.process_mode = (
+		Node.PROCESS_MODE_DISABLED
+		if overlay or settings_panel.is_open()
+		else Node.PROCESS_MODE_INHERIT
+	)
+	settings_panel.blocked = overlay
 
 
 ## Il pulsante mappa non agisce mentre il pannello impostazioni è aperto (il mondo
 ## resterebbe in pausa solo per metà).
 func _on_map_button_pressed() -> void:
-	if settings_panel.is_open():
+	if settings_panel.is_open() or station_panel.is_open():
 		return
 	map_view.toggle()
 
 
 ## Il mondo resta in pausa mentre il pannello è aperto.
-func _on_settings_toggled(open: bool) -> void:
-	world_root.process_mode = Node.PROCESS_MODE_DISABLED if open else Node.PROCESS_MODE_INHERIT
+func _on_settings_toggled(_open: bool) -> void:
+	_apply_pause()
 
 
 ## Ricalcola la scala intera del mondo per la finestra corrente.

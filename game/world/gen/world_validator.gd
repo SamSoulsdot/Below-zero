@@ -11,6 +11,10 @@ extends RefCounted
 ## partenza del livello si raggiungano tutti i nodi e il pozzo (criterio «nessun softlock»).
 ## Con la 4 la geometria include i moduli ambientali: si verifica anche che nessun modulo
 ## chiuda un nodo, che gli ingombri non si sovrappongano e che ogni landmark abbia il suo.
+## Con la 5 si controllano anche i nascondigli sulla geometria reale (`_check_secrets`): interno
+## sconnesso dalla partenza ma chiuso su se stesso, cunicolo raggiungibile, al più 3 celle di
+## roccia da scavare (non indistruttibile, non dura oltre il piccone base, non fragile) e il
+## terminale della stazione.
 
 const MIN_OPEN_FRACTION: float = 0.20
 const MAX_OPEN_FRACTION: float = 0.55
@@ -72,11 +76,14 @@ static func validate_world(
 	if the_plan == null:
 		the_plan = WorldPlan.generate(world_seed)
 	var shafts: Array[Vector2i] = []
+	var first_layout: WorldLayout = null
 	for level: int in WorldPlan.LEVEL_COUNT:
 		var layout: WorldLayout = WorldLayout.from_plan(the_plan, level, gen_version)
 		if layout == null:
 			errors.append("livello %d senza nodi" % level)
 			continue
+		if level == 0:
+			first_layout = layout
 		var result: Dictionary = validate_layout(layout)
 		levels.append(result)
 		shafts.append(layout.shaft_cell)
@@ -85,14 +92,16 @@ static func validate_world(
 	if shafts.size() == WorldPlan.LEVEL_COUNT and shafts[0] != shafts[1]:
 		errors.append("il pozzo non ha la stessa (x, y) sui due livelli")
 	if WorldParams.uses_modules(gen_version):
-		errors.append_array(_check_landmark_modules(the_plan))
+		errors.append_array(_check_landmark_modules(the_plan, gen_version))
+	if WorldParams.uses_objects(gen_version) and first_layout != null:
+		errors.append_array(_check_station_terminal(first_layout))
 	return {"valid": errors.is_empty(), "errors": errors, "levels": levels}
 
 
 ## Validazione di un livello: partenza e pozzo aperti, tutti i nodi (camere) e il pozzo
 ## raggiungibili dalla partenza sulla geometria reale; con moduli (gen 4) anche i controlli
 ## di `_check_modules`. Restituisce `{valid, errors, open_fraction, reachable_waypoints,
-## waypoint_count, shaft_reachable, module_count}`.
+## waypoint_count, shaft_reachable, module_count, secret_count}`.
 static func validate_layout(layout: WorldLayout) -> Dictionary:
 	var grid: PackedByteArray = build_grid(layout)
 	return validate_grid(layout, grid)
@@ -136,6 +145,7 @@ static func validate_grid(layout: WorldLayout, grid: PackedByteArray) -> Diction
 			if not shaft_ok:
 				break
 	errors.append_array(_check_modules(layout, grid))
+	errors.append_array(_check_secrets(layout, grid, reached))
 	return {
 		"valid": errors.is_empty(),
 		"errors": errors,
@@ -144,6 +154,7 @@ static func validate_grid(layout: WorldLayout, grid: PackedByteArray) -> Diction
 		"waypoint_count": layout.waypoints.size(),
 		"shaft_reachable": shaft_ok,
 		"module_count": layout.modules.size(),
+		"secret_count": layout.secrets.size(),
 	}
 
 
@@ -194,9 +205,9 @@ static func _check_modules(layout: WorldLayout, grid: PackedByteArray) -> Array[
 
 
 ## Ogni landmark del piano ha un modulo e i moduli dei landmark sono tutti diversi.
-static func _check_landmark_modules(plan: WorldPlan) -> Array[String]:
+static func _check_landmark_modules(plan: WorldPlan, gen: int) -> Array[String]:
 	var errors: Array[String] = []
-	var result: ModuleAssigner.Result = ModuleAssigner.assign_plan(plan)
+	var result: ModuleAssigner.Result = ModuleAssigner.assign_plan(plan, gen)
 	for node_id: int in result.unplaced_landmarks:
 		errors.append("il landmark %d non ha un modulo" % node_id)
 	var seen: Dictionary[StringName, bool] = {}
@@ -208,6 +219,89 @@ static func _check_landmark_modules(plan: WorldPlan) -> Array[String]:
 			errors.append("il modulo %s è usato da più landmark" % placement.module_id)
 		seen[placement.module_id] = true
 	return errors
+
+
+## Controlli dei nascondigli (gen 5) sulla geometria reale `grid` (`reached` = flood fill dalla
+## partenza): (a) l'interno non è raggiungibile senza scavare e resta un insieme chiuso; (b) dal
+## fondo del cunicolo bastano al più `SecretSite.MAX_DIG_CELLS` celle di roccia scavabile con il
+## piccone base e non fragile; il resto del livello è già coperto dai controlli di raggiungibilità.
+static func _check_secrets(
+	layout: WorldLayout, grid: PackedByteArray, reached: PackedByteArray
+) -> Array[String]:
+	var errors: Array[String] = []
+	var width: int = WorldParams.SECTION_CELLS.x
+	for site: SecretSite in layout.secrets:
+		var tag: String = "nascondiglio del nodo %d" % site.node_id
+		for cell: Vector2i in site.interior_cells:
+			var index: int = cell.y * width + cell.x
+			if Terrain.is_solid(grid[index]):
+				errors.append("%s: l'interno ha roccia in %s" % [tag, cell])
+			elif reached[index] == 1:
+				errors.append("%s: l'interno è raggiungibile senza scavare (%s)" % [tag, cell])
+		if reached[site.tunnel_end.y * width + site.tunnel_end.x] != 1:
+			errors.append("%s: il cunicolo non è raggiungibile" % tag)
+		if site.dig_cells.is_empty() or site.dig_cells.size() > SecretSite.MAX_DIG_CELLS:
+			errors.append("%s: celle da scavare fuori misura" % tag)
+		var previous: Vector2i = site.tunnel_end
+		for cell: Vector2i in site.dig_cells:
+			var terrain: int = grid[cell.y * width + cell.x]
+			if cell - previous != site.direction:
+				errors.append("%s: il tappo non è in linea" % tag)
+			if (
+				not Terrain.is_diggable(terrain)
+				or Terrain.hardness(terrain) > SecretSite.MAX_DIG_HARDNESS
+			):
+				errors.append("%s: roccia non scavabile in %s (terreno %d)" % [tag, cell, terrain])
+			if FragileZones.is_fragile(layout, cell):
+				errors.append("%s: roccia fragile in %s" % [tag, cell])
+			previous = cell
+		if site.entry_cell - previous != site.direction:
+			errors.append("%s: l'ingresso non è in linea con il tappo" % tag)
+		if _open_region_size(grid, site.entry_cell) != site.interior_cells.size():
+			errors.append("%s: l'interno non è un insieme chiuso" % tag)
+	return errors
+
+
+## Il terminale della stazione esiste, non sta sulla partenza ed è vicino (entro 12 celle).
+static func _check_station_terminal(layout: WorldLayout) -> Array[String]:
+	var errors: Array[String] = []
+	var cell: Vector2i = layout.terminal_cell()
+	if cell == WorldLayout.NO_SHAFT:
+		errors.append("la stazione non ha il terminale")
+		return errors
+	var d: Vector2i = cell - layout.spawn_cell
+	if d == Vector2i.ZERO:
+		errors.append("il terminale sta sulla partenza")
+	if d.x * d.x + d.y * d.y > 144:
+		errors.append("il terminale è lontano dalla partenza")
+	return errors
+
+
+## Numero di celle aperte connesse a `start` (flood fill locale a 4 vicini).
+static func _open_region_size(grid: PackedByteArray, start: Vector2i) -> int:
+	var size: Vector2i = WorldParams.SECTION_CELLS
+	if Terrain.is_solid(grid[start.y * size.x + start.x]):
+		return 0
+	var seen: Dictionary[int, bool] = {start.y * size.x + start.x: true}
+	var queue: PackedInt32Array = PackedInt32Array([start.y * size.x + start.x])
+	var head: int = 0
+	while head < queue.size():
+		var index: int = queue[head]
+		head += 1
+		var x: int = index % size.x
+		var y: int = index / size.x
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx: int = x + step.x
+			var ny: int = y + step.y
+			if nx < 0 or ny < 0 or nx >= size.x or ny >= size.y:
+				continue
+			var n_index: int = ny * size.x + nx
+			if not seen.has(n_index) and not Terrain.is_solid(grid[n_index]):
+				seen[n_index] = true
+				queue.append(n_index)
+				if queue.size() > 400:
+					return queue.size()
+	return queue.size()
 
 
 static func _flood_fill(grid: PackedByteArray, start: Vector2i) -> PackedByteArray:

@@ -1,6 +1,7 @@
 class_name LevelIdentity
 extends RefCounted
-## Identità visiva di un livello (gen_version 4): moduli, temi e tracciati precalcolati.
+## Identità visiva di un livello (gen_version 4): moduli, temi e tracciati precalcolati; con la
+## gen_version 5 anche i nascondigli (`SecretPlanner`).
 ##
 ## Riempie i campi `modules`, `node_themes`, `gallery_themes`, `theme_map` e `track_map` di
 ## un `WorldLayout` già costruito dal piano. Funzione pura di `(seed, plan, livello)`:
@@ -15,7 +16,7 @@ const SLEEPER_SPAN: int = 9
 
 ## Costruisce l'identità di `layout` (livello `layout.level`) dal piano `plan`.
 static func build(layout: WorldLayout, plan: WorldPlan) -> void:
-	var assignment: ModuleAssigner.Result = ModuleAssigner.assign_plan(plan)
+	var assignment: ModuleAssigner.Result = ModuleAssigner.assign_plan(plan, layout.gen_version)
 	layout.modules = assignment.of_level(plan, layout.level)
 	var region: RegionDef = RegionDef.for_level(layout.level)
 	var count: int = layout.waypoints.size()
@@ -36,6 +37,8 @@ static func build(layout: WorldLayout, plan: WorldPlan) -> void:
 	_paint_galleries(layout)
 	_paint_nodes(layout)
 	_paint_fragile(layout)
+	if WorldParams.uses_objects(layout.gen_version):
+		layout.secrets = SecretPlanner.plan_level(plan, layout)
 
 
 static func _paint_galleries(layout: WorldLayout) -> void:

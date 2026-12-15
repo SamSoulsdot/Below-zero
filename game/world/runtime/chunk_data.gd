@@ -17,8 +17,27 @@ const DECOR_BARREL: int = 8
 const DECOR_CART: int = 9
 const DECOR_STALAGMITE: int = 10
 const DECOR_TOOL_RACK: int = 11
+## Oggetti interagibili (gen_version >= 5): stessi vincoli degli oggetti di scena (addossati a
+## una parete solida a nord) ma con funzione di gioco. Lo stato «usato» è un delta persistente
+## che sostituisce il codice con la variante `code + OBJECT_USED_OFFSET`.
+const DECOR_SUPPLY_CRATE: int = 12
+const DECOR_CELL_RACK: int = 13
+const DECOR_AID_LOCKER: int = 14
+const DECOR_SERVICE_LAMP: int = 15
+const DECOR_FIND: int = 16
+const DECOR_TERMINAL: int = 17
+const DECOR_OBJECT_FIRST: int = 12
+const DECOR_OBJECT_LAST: int = 17
+const OBJECT_USED_OFFSET: int = 32
+## Varianti «usate» (44..49): cassa aperta, colonnina scarica, armadietto vuoto, lampada accesa
+## (rifugio), reperto raccolto (nessuno sprite), terminale (sempre uguale, mai usato).
+const DECOR_USED_FIRST: int = 44
+const DECOR_USED_LAST: int = 49
+## Scenografia aggiuntiva (gen_version >= 5): solo visiva, stessa regola della parete a nord.
+const DECOR_SCENERY_FIRST: int = 18
+const DECOR_SCENERY_LAST: int = 23
 const DECOR_PROP_FIRST: int = 4
-const DECOR_PROP_LAST: int = 11
+const DECOR_PROP_LAST: int = 23
 ## Decalcomanie sul pavimento (gen_version >= 4): tessere 16×16 sovrapposte al pavimento.
 const DECOR_RAIL_H: int = 32
 const DECOR_RAIL_V: int = 33
@@ -75,3 +94,18 @@ func count_deposits() -> int:
 		if value != DEPOSIT_NONE:
 			total += 1
 	return total
+
+
+## True se il codice è un oggetto interagibile non ancora usato.
+static func is_object(code: int) -> bool:
+	return code >= DECOR_OBJECT_FIRST and code <= DECOR_OBJECT_LAST
+
+
+## True se il codice è la variante «usata» di un oggetto.
+static func is_used_object(code: int) -> bool:
+	return code >= DECOR_USED_FIRST and code <= DECOR_USED_LAST
+
+
+## Codice «usato» di un oggetto (0 se `code` non è un oggetto).
+static func used_variant(code: int) -> int:
+	return code + OBJECT_USED_OFFSET if is_object(code) else DECOR_NONE

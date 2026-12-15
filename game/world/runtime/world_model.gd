@@ -16,6 +16,8 @@ extends RefCounted
 
 ## Emesso per ogni modifica di una cella del livello attivo.
 signal cell_changed(cell: Vector2i, terrain: int)
+## Un oggetto interagibile ha cambiato stato (la vista ne ridisegna gli sprite e le luci).
+signal decor_changed(cell: Vector2i, code: int)
 ## Emesso quando cambia il livello attivo.
 signal level_changed(level: int)
 
@@ -221,6 +223,13 @@ func get_chunk(key: Vector2i) -> ChunkData:
 	var deposit_changes: Dictionary = deltas.deposit_changes_for(key)
 	for index: int in deposit_changes:
 		data.deposit[index] = deposit_changes[index]
+	var decor_changes: Dictionary = deltas.decor_changes_for(key)
+	for index: int in decor_changes:
+		# Solo un oggetto generato può passare alla sua variante usata (difesa da salvataggi
+		# alterati: un codice qualsiasi non crea lampade-rifugio in celle arbitrarie).
+		var base: int = data.decor[index]
+		if ChunkData.is_object(base) and int(decor_changes[index]) == ChunkData.used_variant(base):
+			data.decor[index] = decor_changes[index]
 	_chunks[key] = data
 	return data
 
@@ -243,6 +252,44 @@ func decor_at(cell: Vector2i) -> int:
 	if not WorldParams.chunk_in_section(key):
 		return ChunkData.DECOR_NONE
 	return get_chunk(key).decor[WorldParams.local_index(cell)]
+
+
+## Oggetto interagibile non ancora usato nella cella (0 se nessuno).
+func object_at(cell: Vector2i) -> int:
+	var code: int = decor_at(cell)
+	return code if ChunkData.is_object(code) else ChunkData.DECOR_NONE
+
+
+## Segna come usato l'oggetto della cella: il codice diventa la variante «usata» (persistente
+## nel delta del livello attivo). False se la cella non contiene un oggetto.
+func use_object(cell: Vector2i) -> bool:
+	var code: int = object_at(cell)
+	if code == ChunkData.DECOR_NONE or code == ChunkData.DECOR_TERMINAL:
+		return false
+	var used: int = ChunkData.used_variant(code)
+	get_chunk(WorldParams.chunk_of(cell)).decor[WorldParams.local_index(cell)] = used
+	deltas.record_decor(cell, used)
+	decor_changed.emit(cell, used)
+	return true
+
+
+## Celle del livello attivo con una lampada di servizio accesa (rifugi) nei chunk caricati.
+## Le lampade accese sono quelle con codice `DECOR_SERVICE_LAMP` usato.
+func lit_lamp_cells(level_index: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var lit: int = ChunkData.used_variant(ChunkData.DECOR_SERVICE_LAMP)
+	var store: DeltaStore = deltas_of(level_index)
+	for key: Vector2i in store.decor_chunks():
+		var changes: Dictionary = store.decor_changes_for(key)
+		for index: int in changes:
+			if int(changes[index]) != lit:
+				continue
+			var cell: Vector2i = WorldParams.cell_from_chunk_index(key, index)
+			# Sul livello attivo conta solo ciò che il chunk mostra davvero (dati alterati scartati).
+			if level_index == level and decor_at(cell) != lit:
+				continue
+			out.append(cell)
+	return out
 
 
 ## Giacimento della cella: 0 nessuno, colpi rimasti, o `ChunkData.DEPOSIT_EXHAUSTED`.

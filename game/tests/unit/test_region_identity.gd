@@ -4,7 +4,7 @@ extends TestCase
 ## Solo ambiente fisico: nessun contenuto narrativo.
 
 const SEED: int = 20261213
-const GEN: int = WorldParams.GEN_VERSION
+const GEN: int = WorldParams.MODULES_GEN_VERSION
 const THEME_SEEDS: int = 30
 
 var _model: WorldModel

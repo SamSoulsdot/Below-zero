@@ -110,6 +110,57 @@ var freeze_settle_time: float = 4.0
 ## Nessuna creatura attiva a meno di questa distanza (celle) dal punto di arrivo.
 var freeze_safe_distance_cells: float = 12.0
 
+# --- Ricerca e indagine del rumore (ciclo 4) --------------------------------------------
+## Tutti `provvisorio (ciclo 4)`. La ricerca non attacca mai: se coglie un indizio passa da
+## ALERT (preavviso) come sempre.
+## Passo cauto (celle/s) verso l'ultima posizione nota o la sorgente del rumore.
+var search_speed: float = 2.8
+## Tempo massimo (s) del tragitto prima di fermarsi e guardarsi intorno dove si trova.
+var search_go_max: float = 12.0
+## Intervallo (s) tra due giri di testa durante l'attesa; ogni giro è un valore deterministico.
+var search_turn_interval: float = 1.8
+## Variazione deterministica (hash) della durata dell'attesa: moltiplica `search_time`.
+var search_time_var_min: float = 0.85
+var search_time_var_max: float = 1.25
+## In ricerca la vista copre solo un cono davanti alla creatura (semi-angolo in gradi), tranne
+## a distanza ravvicinata: chi si muove alle sue spalle non viene visto (ma sentito sì).
+var search_view_half_angle_deg: float = 70.0
+var search_view_close_cells: float = 2.5
+## Un rumore di almeno questa intensità (scavo 0,8; corsa 1,0) attira l'indagine di una
+## creatura a riposo entro `investigate_radius_cells * rumore` celle (oltre il raggio di
+## risveglio): va verso la sorgente, non attacca.
+var investigate_noise_min: float = 0.6
+var investigate_radius_cells: float = 22.0
+## Se il rumore continua, la meta si aggiorna al più ogni questo tempo (s).
+var investigate_retarget_interval: float = 2.5
+
+# --- Rifugi (lampade di servizio accese) -------------------------------------------------
+## Se il giocatore è in un rifugio, una creatura in ALERT/CHASE/TELEGRAPH perde interesse dopo
+## questo tempo (s) e passa a SEARCH senza meta. Il telegraph in corso si annulla subito.
+var refuge_lose_interest_time: float = 2.0
+
+# --- Apparizione rara (glimpse), non violenta -------------------------------------------
+## La creatura a riposo si lascia intravedere a questa distanza (celle) dal giocatore, ai
+## margini della luce, per `glimpse_duration` s, poi si ritira. Attesa (s di gioco con la
+## creatura a riposo, fuori da base e rifugio) tra due apparizioni: hash deterministico.
+var glimpse_min_cells: float = 8.0
+var glimpse_max_cells: float = 10.0
+var glimpse_duration: float = 1.2
+var glimpse_interval_min: float = 120.0
+var glimpse_interval_max: float = 300.0
+## Se non c'è un punto adatto si riprova dopo questo tempo (s).
+var glimpse_retry: float = 8.0
+
+# --- Tracce e minaccia percepita -----------------------------------------------------------
+## Distanza (px) tra due segni di passaggio consecutivi.
+var trail_step_px: float = 12.0
+## Minaccia percepita: pieno entro `menace_near_cells`, zero oltre `menace_far_cells`.
+var menace_near_cells: float = 3.0
+var menace_far_cells: float = 26.0
+## Velocità (1/s) con cui il valore percepito sale e scende.
+var menace_rise_rate: float = 1.2
+var menace_fall_rate: float = 0.35
+
 
 ## Creatura d'imboscata del prototipo M2 (valori provvisori).
 static func ambusher() -> CreatureDef:

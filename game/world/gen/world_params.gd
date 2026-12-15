@@ -12,7 +12,9 @@ extends RefCounted
 ## congelate: devono restare identiche bit per bit (hash golden).
 
 ## Versione di generazione delle nuove partite.
-const GEN_VERSION: int = 4
+const GEN_VERSION: int = 5
+## Prima versione con moduli ambientali, temi e oggetti di scena (partite esistenti).
+const MODULES_GEN_VERSION: int = 4
 ## Versione del mondo a due livelli senza moduli (partite esistenti).
 const PLAN_GEN_VERSION: int = 3
 ## Versione del mondo a un livello, ancora supportata per i salvataggi esistenti.
@@ -37,7 +39,12 @@ const STREAM_LEVEL_NOISE: int = 0x4C564C
 
 ## True per le versioni di generazione che questo codice sa ricostruire (2, 3 e 4).
 static func is_supported_gen(version: int) -> bool:
-	return version == LEGACY_GEN_VERSION or version == PLAN_GEN_VERSION or version == GEN_VERSION
+	return (
+		version == LEGACY_GEN_VERSION
+		or version == PLAN_GEN_VERSION
+		or version == MODULES_GEN_VERSION
+		or version == GEN_VERSION
+	)
 
 
 ## True se la versione costruisce il mondo dal `WorldPlan` (3 e successive).
@@ -47,6 +54,11 @@ static func uses_plan(version: int) -> bool:
 
 ## True se la versione applica moduli ambientali, temi e oggetti di scena (4 e successive).
 static func uses_modules(version: int) -> bool:
+	return version >= MODULES_GEN_VERSION and is_supported_gen(version)
+
+
+## True se la versione aggiunge oggetti interagibili, nascondigli e moduli estesi (5 e successive).
+static func uses_objects(version: int) -> bool:
 	return version >= GEN_VERSION and is_supported_gen(version)
 
 
@@ -64,6 +76,13 @@ static func chunk_of(cell: Vector2i) -> Vector2i:
 	return Vector2i(
 		(cell.x - posmod(cell.x, CHUNK_SIZE)) / CHUNK_SIZE,
 		(cell.y - posmod(cell.y, CHUNK_SIZE)) / CHUNK_SIZE,
+	)
+
+
+## Cella a partire dal chunk e dall'indice piatto (inverso di `chunk_of` + `local_index`).
+static func cell_from_chunk_index(key: Vector2i, index: int) -> Vector2i:
+	return Vector2i(
+		key.x * CHUNK_SIZE + index % CHUNK_SIZE, key.y * CHUNK_SIZE + index / CHUNK_SIZE
 	)
 
 

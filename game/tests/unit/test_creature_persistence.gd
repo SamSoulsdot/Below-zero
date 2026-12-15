@@ -4,6 +4,9 @@ extends TestCase
 
 const DT: float = 0.05
 const LAIR: Vector2i = Vector2i(10, 0)
+const SEARCH_KEYS: Array[String] = [
+	"search_phase", "search_kind", "search_count", "look_time", "search_target"
+]
 
 var _def: CreatureDef
 var _brain: CreatureBrain
@@ -267,6 +270,89 @@ func test_prowl_fields_round_trip_and_hostile_values_are_rejected() -> void:
 	var missing: Dictionary = data.duplicate(true)
 	missing.erase("calm")
 	assert_false(_new_brain().from_dict(missing), "il formato 2 richiede tutti i campi")
+
+
+func test_search_fields_round_trip_and_survive_json() -> void:
+	_brain._state = CreatureBrain.State.SEARCH
+	_brain._search_kind = CreatureBrain.KIND_NOISE
+	_brain._search_phase = CreatureBrain.PHASE_GO
+	_brain._search_target = Vector2i(31, -4)
+	_brain._search_count = 6
+	_brain._look_time = 2.25
+	var data: Dictionary = _brain.to_dict()
+	assert_true(_is_json_safe(data))
+	assert_eq(data["search_target"], [31, -4])
+	var target: CreatureBrain = _new_brain()
+	assert_true(target.from_dict(JSON.parse_string(JSON.stringify(data))), "dopo JSON")
+	assert_eq(target.to_dict(), data, "round-trip identico")
+	assert_eq(target.search_target(), Vector2i(31, -4))
+	assert_true(target.wants_search_map(), "riprende il tragitto verso la meta")
+	# Senza meta: l'attesa sul posto, e `[]` come «nessuna meta».
+	var idle: CreatureBrain = _new_brain()
+	idle._state = CreatureBrain.State.SEARCH
+	assert_eq(idle.to_dict()["search_target"], [])
+	var reloaded: CreatureBrain = _new_brain()
+	assert_true(reloaded.from_dict(idle.to_dict()))
+	assert_eq(reloaded.search_target(), CreatureBrain.NO_CELL)
+
+
+func test_a_format_2_save_without_search_fields_still_loads_with_defaults() -> void:
+	_brain._state = CreatureBrain.State.SEARCH
+	_brain._state_time = 3.0
+	var data: Dictionary = _brain.to_dict()
+	for key: String in SEARCH_KEYS:
+		data.erase(key)
+	var target: CreatureBrain = _new_brain()
+	assert_true(target.from_dict(data), "salvataggio precedente al ciclo 4")
+	assert_eq(target.get_state(), CreatureBrain.State.SEARCH)
+	var current: Dictionary = target.to_dict()
+	assert_eq(current["search_phase"], CreatureBrain.PHASE_LOOK)
+	assert_eq(current["search_kind"], CreatureBrain.KIND_PLAIN)
+	assert_eq(current["search_count"], 0)
+	assert_eq(current["search_target"], [])
+	assert_false(target.wants_search_map())
+
+
+func test_hostile_search_fields_are_rejected_without_changing_the_state() -> void:
+	_brain._state = CreatureBrain.State.SEARCH
+	_brain._search_target = Vector2i(5, 5)
+	var before: Dictionary = _brain.to_dict()
+	var cases: Array[Dictionary] = []
+	for entry: Array in [
+		["search_phase", 2],
+		["search_phase", -1],
+		["search_phase", "go"],
+		["search_kind", 3],
+		["search_kind", 1.5],
+		["search_count", -1],
+		["search_count", "x"],
+		["look_time", -1.0],
+		["look_time", NAN],
+		["search_target", [1]],
+		["search_target", [1, 2, 3]],
+		["search_target", "1,2"],
+		["search_target", ["a", 2]],
+		["search_target", 7],
+	]:
+		var bad: Dictionary = before.duplicate(true)
+		bad[entry[0]] = entry[1]
+		cases.append(bad)
+	for i: int in cases.size():
+		assert_false(_brain.from_dict(cases[i]), "caso malformato %d" % i)
+		assert_eq(_brain.to_dict(), before, "stato invariato, caso %d" % i)
+
+
+func test_a_save_in_a_non_search_state_drops_stale_search_data() -> void:
+	var data: Dictionary = _brain.to_dict()
+	data["search_phase"] = CreatureBrain.PHASE_GO
+	data["search_target"] = [3, 3]
+	data["search_kind"] = CreatureBrain.KIND_NOISE
+	var target: CreatureBrain = _new_brain()
+	assert_true(target.from_dict(data), "dormiente con dati di ricerca superflui")
+	var cleaned: Dictionary = target.to_dict()
+	assert_eq(cleaned["search_phase"], CreatureBrain.PHASE_LOOK)
+	assert_eq(cleaned["search_target"], [])
+	assert_false(target.wants_search_map())
 
 
 # --- Attore -----------------------------------------------------------------

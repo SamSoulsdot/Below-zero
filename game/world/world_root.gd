@@ -1,3 +1,4 @@
+# gdlint: disable=max-file-lines
 class_name WorldRoot
 extends Node2D
 ## Radice del mondo giocabile: costruisce il grafo di nodi, collega i sistemi e salva.
@@ -7,8 +8,13 @@ extends Node2D
 ## materiale del contenitore del viewport (main.gd).
 ## Il grafo è creato in codice: nessun contenuto di scena da mantenere in sincrono.
 
+## Il giocatore ha usato il terminale della stazione (la UI apre il pannello).
+signal station_requested
+## Un messaggio breve è stato mostrato (chiave, argomenti).
+signal toast_shown(key: StringName, args: Dictionary)
+
 ## Azione contestuale corrente (priorità: oggetto > giacimento > roccia, GDD §5.3).
-enum Context { NONE, DIG, EXTRACT, BACKPACK, SHAFT }
+enum Context { NONE, DIG, EXTRACT, BACKPACK, SHAFT, USE }
 ## Fase dell'animazione del pozzo: discesa/salita della figura, poi arrivo.
 enum Travel { NONE, OUT, IN }
 
@@ -19,6 +25,13 @@ const CRYSTAL_LIGHT_COLOR: Color = Color(0.35, 0.88, 0.92)
 const CRYSTAL_LIGHT_ENERGY: float = 0.95
 const CRYSTAL_LIGHT_REFRESH: float = 0.2
 const GLOW_PATH: String = "res://assets/art/light_glow.png"
+## Distanza (px) entro cui un oggetto interagibile si può usare.
+## Raggio (px) della zona della stazione: dentro, la spedizione è conclusa (rientro).
+const STATION_RADIUS_PX: float = 112.0
+## Raggio (celle) di un rifugio (lampada di servizio accesa) per l'indicazione dell'HUD.
+const REFUGE_RADIUS_CELLS: int = 5
+## Durata (s) dei messaggi brevi a schermo.
+const TOAST_S: float = 2.8
 ## Salvataggio automatico ≈ 3 min (B-18); in più a ogni evento importante e in pausa.
 const AUTOSAVE_INTERVAL: float = 180.0
 ## Distanza tra due passi udibili (px, provvisorio).
@@ -38,6 +51,8 @@ const SHAFT_IN_S: float = 0.45
 ## Spostamento in pixel della figura che scende/sale e tempo prima di restituire i comandi.
 const DIVE_PX: float = 12.0
 const ARRIVAL_FREEZE_S: float = 0.15
+
+## Nessun oggetto usabile vicino.
 
 ## Percorso del salvataggio; vuoto = sessione effimera (nessuna lettura/scrittura).
 var save_path: String = ""
@@ -74,6 +89,16 @@ var deaths: int = 0
 var level_changes: int = 0
 ## Memoria della mappa: celle viste per livello (P-10).
 var map_memory: MapMemory
+## Registro della spedizione (luoghi raggiunti, reperti, scorta).
+var journal: Journal = Journal.new()
+## Messaggio breve (chiave di `UiStrings` + argomenti) e tempo residuo.
+var toast_key: StringName = &""
+var toast_args: Dictionary = {}
+var toast_left: float = 0.0
+## True se il giocatore è dentro il raggio di una lampada di servizio accesa.
+var in_refuge: bool = false
+## Cella dell'oggetto usabile più vicino (`NO_OBJECT` se nessuno).
+var object_cell: Vector2i = ObjectEffects.NO_OBJECT
 ## Fase dell'animazione del pozzo in corso.
 var travel_phase: int = Travel.NONE
 
@@ -85,6 +110,11 @@ var _loaded_state: PlayerState = null
 ## Stato salvato della creatura (vuoto: nessuno, la creatura parte dormiente).
 var _loaded_creature: Dictionary = {}
 var _loaded_map: Array = []
+var _loaded_journal: Dictionary = {}
+var _lit_lamps: Array[Vector2i] = []
+var _ignored_object: Vector2i = ObjectEffects.NO_OBJECT
+var _object_needs_release: bool = false
+var _in_station: bool = true
 var _last_reveal_cell: Vector2i = Vector2i(-99999, -99999)
 ## Livello attivo del salvataggio caricato (applicato dopo il ripristino della creatura).
 var _loaded_level: int = 0
@@ -93,6 +123,7 @@ var _avoid_seeds: Array[int] = []
 var _shaft_marker: ShaftMarker
 var _ambient: CanvasModulate
 var _prop_lights: PropLights
+var _trails: TrailMarks
 ## Dopo un viaggio nel pozzo serve rilasciare l'azione prima di poterne iniziare un altro
 ## (tenendo premuto si rimbalzava tra i livelli: revisione del ciclo 2).
 var _shaft_needs_release: bool = false
@@ -127,6 +158,7 @@ func _ready() -> void:
 		map_memory = MapMemory.from_packed(_loaded_map, model.level_count())
 	if map_memory == null:
 		map_memory = MapMemory.new(model.level_count())
+	journal = Journal.from_dict(_loaded_journal)
 	_build_nodes()
 	player.world = model
 	player.reduced_effects = reduced_effects
@@ -232,7 +264,7 @@ func save_now() -> bool:
 		player.position,
 		snapshot(),
 		threats.save_state(),
-		map_memory.to_packed()
+		{"map": map_memory.to_packed(), "journal": journal.to_dict()}
 	)
 	if error != OK:
 		push_warning("Salvataggio non riuscito: %s" % error_string(error))
@@ -248,6 +280,8 @@ func apply_settings(settings: GameSettings) -> void:
 	reduced_effects = settings.reduced_effects
 	if _prop_lights != null:
 		_prop_lights.reduced_effects = reduced_effects
+	if _trails != null:
+		_trails.reduced_effects = reduced_effects
 	if player == null:
 		return
 	player.reduced_effects = reduced_effects
@@ -284,6 +318,7 @@ func _load_or_create() -> Vector2:
 				_loaded_state = loaded["state"]
 				_loaded_creature = loaded["creature"]
 				_loaded_map = loaded["map"]
+				_loaded_journal = loaded.get("journal", {})
 				_loaded_level = loaded["level"]
 				return loaded["player"]
 			loaded = {"ok": false, "reason": "levels"}
@@ -323,11 +358,15 @@ func _build_nodes() -> void:
 	add_child(_markers)
 	_warning = CollapseWarning.new()
 	add_child(_warning)
+	_trails = TrailMarks.new()
+	_trails.reduced_effects = reduced_effects
+	add_child(_trails)
 	add_child(_entities)
 	player = Player.new()
 	_entities.add_child(player)
 	threats = ThreatManager.new()
 	_entities.add_child(threats)
+	_trails.bind_threats(threats)
 	audio = AudioDirector.new()
 	audio.reduced_effects = reduced_effects
 	add_child(audio)
@@ -404,6 +443,10 @@ func _update_map() -> void:
 		return
 	_last_reveal_cell = cell
 	map_memory.reveal(model, cell, MapMemory.DEFAULT_RADIUS)
+	_check_places(cell)
+	var layout: WorldLayout = model.layout_of(model.level)
+	if layout != null:
+		audio.set_area_theme(layout.theme_at(cell))
 
 
 func _update_steps(_step: float) -> void:
@@ -412,6 +455,11 @@ func _update_steps(_step: float) -> void:
 	if _step_accum >= STEP_DISTANCE_PX:
 		_step_accum = 0.0
 		audio.play(SfxSynth.STEP, player.center())
+
+
+## Comparsa breve e non violenta della creatura (nessun danno): un rombo dalla sua direzione.
+func _on_glimpse_started(world_pos: Vector2) -> void:
+	audio.play(SfxSynth.AMB_RUMBLE, world_pos)
 
 
 func _on_creature_event(event: StringName, level: int) -> void:
@@ -469,6 +517,7 @@ func _connect_gameplay() -> void:
 	threats.hit_player.connect(_on_creature_hit)
 	threats.event_raised.connect(_on_creature_event)
 	threats.cue_requested.connect(_on_threat_cue)
+	threats.glimpse_started.connect(_on_glimpse_started)
 	player.stats.damaged.connect(_on_player_damaged)
 	_last_energy_state = player.stats.energy_state()
 	_last_step_pos = player.position
@@ -513,22 +562,37 @@ func _update_fade(step: float) -> void:
 func _update_context(step: float) -> void:
 	var near: int = _nearest_backpack()
 	var aim: Vector2i = player.aim_cell
+	var previous_object: Vector2i = object_cell
+	object_cell = ObjectEffects.nearest_object(model, player.center())
 	if near != -1:
 		context = Context.BACKPACK
 	elif near_shaft():
 		context = Context.SHAFT
+	elif _object_needs_release:
+		# Dopo un uso la pressione ancora tenuta non deve passare allo scavo.
+		context = Context.NONE
+	elif object_cell != ObjectEffects.NO_OBJECT and object_cell != _ignored_object:
+		context = Context.USE
 	elif aim != DigTargeting.NONE and model.has_intact_deposit(aim):
 		context = Context.EXTRACT
 	elif aim != DigTargeting.NONE:
 		context = Context.DIG
 	else:
 		context = Context.NONE
-	var holding: bool = context == Context.BACKPACK or context == Context.SHAFT
-	player.action_suppressed = holding
+	var holding: bool = (
+		context == Context.BACKPACK or context == Context.SHAFT or context == Context.USE
+	)
+	player.action_suppressed = holding or (_object_needs_release and context == Context.NONE)
+	if object_cell != _ignored_object:
+		_ignored_object = ObjectEffects.NO_OBJECT
+	if object_cell != previous_object:
+		_recover_hold = 0.0
 	if is_traveling():
 		_recover_hold = 0.0
 		recover_fraction = 0.0
 		return
+	if _object_needs_release and not player.input.is_action_held():
+		_object_needs_release = false
 	if _shaft_needs_release and not player.input.is_action_held():
 		_shaft_needs_release = false
 	if context == Context.SHAFT and _shaft_needs_release:
@@ -539,6 +603,8 @@ func _update_context(step: float) -> void:
 			_recover_hold = 0.0
 			if context == Context.BACKPACK:
 				_recover_backpack(near)
+			elif context == Context.USE:
+				_use_object(object_cell)
 			else:
 				begin_shaft_travel()
 	else:
@@ -614,6 +680,11 @@ func _update_world_systems(step: float) -> void:
 	threats.advance(
 		step, player.center(), player.noise_level(), player.stats.lamp_factor(), player.facing
 	)
+	_set_refuge(threats.player_in_refuge())
+	var menace: float = threats.menace()
+	audio.set_menace(menace)
+	_prop_lights.set_menace(menace)
+	audio.tick(step, player.center())
 	var active: bool = threats.is_in_action()
 	if active:
 		# B-08: niente recupero lento mentre la creatura è in azione.
@@ -621,6 +692,8 @@ func _update_world_systems(step: float) -> void:
 	var lamp_low: bool = player.stats.energy_state() >= 1
 	director.update(step, lamp_low, active or player.stats.is_invulnerable())
 	sound_left = maxf(0.0, sound_left - step)
+	toast_left = maxf(0.0, toast_left - step)
+	_update_expedition()
 	for i: int in range(_shades.size() - 1, -1, -1):
 		var shade: ShadeActor = _shades[i]
 		if is_instance_valid(shade) and not shade.is_gone():
@@ -706,6 +779,9 @@ func _respawn() -> void:
 	var safe: Vector2i = BackpackPlacer.nearest_safe_cell(model, death_cell, 24, reachable)
 	backpacks.drop(safe, contents, model.level)
 	player.stats.restore_at_base()
+	journal.expedition_active = false
+	journal.expedition_no += 1
+	_in_station = true
 	player.supports = PlayerState.START_SUPPORTS
 	if model.level != 0:
 		_switch_level(0)
@@ -719,6 +795,119 @@ func _respawn() -> void:
 	_recover_hold = 0.0
 	_state_dirty = true
 	save_now()
+
+
+## Usa l'oggetto della cella: effetto, stato persistente, suono e messaggio.
+func _use_object(cell: Vector2i) -> void:
+	var code: int = model.object_at(cell)
+	if code == ChunkData.DECOR_NONE:
+		return
+	_object_needs_release = true
+	if code == ChunkData.DECOR_TERMINAL:
+		audio.play(ObjectEffects.sound_for(code, ObjectEffects.Result.OK))
+		station_requested.emit()
+		return
+	var supports_before: int = player.supports
+	var result: int = ObjectEffects.apply(code, player)
+	audio.play(ObjectEffects.sound_for(code, result), WorldParams.cell_center(cell))
+	if result == ObjectEffects.Result.NOT_NEEDED:
+		_ignored_object = cell
+	if result == ObjectEffects.Result.OK:
+		model.use_object(cell)
+		if code == ChunkData.DECOR_FIND:
+			journal.add_find(model.level, cell)
+		_refresh_lamps()
+		_state_dirty = true
+		save_now()
+	show_toast(ObjectEffects.message_key(code, result), {"n": player.supports - supports_before})
+
+
+## Mostra un messaggio breve (chiave di `UiStrings`; `args` sostituisce i segnaposto).
+func show_toast(key: StringName, args: Dictionary = {}) -> void:
+	if key == &"":
+		return
+	toast_key = key
+	toast_args = args
+	toast_left = TOAST_S
+	toast_shown.emit(key, args)
+
+
+## Aggiorna l'elenco delle lampade di servizio accese del livello attivo (rifugi).
+func _refresh_lamps() -> void:
+	_lit_lamps = model.lit_lamp_cells(model.level)
+	if threats != null:
+		threats.set_refuges(_lit_lamps)
+	if player != null:
+		_set_refuge(threats.player_in_refuge())
+
+
+## Imposta lo stato di rifugio; l'ingresso ha un suono breve.
+func _set_refuge(value: bool) -> void:
+	if value and not in_refuge:
+		audio.play(SfxSynth.REFUGE_ENTER)
+	in_refuge = value
+
+
+## Celle delle lampade accese del livello attivo.
+func lit_lamps() -> Array[Vector2i]:
+	return _lit_lamps
+
+
+## Al banco della stazione: un puntello per `ORE_PER_SUPPORT` minerale della scorta.
+## False se la scorta non basta o i puntelli sono al massimo.
+func craft_support() -> bool:
+	if not ObjectEffects.craft_support(player, journal):
+		return false
+	audio.play(&"terminal_tick")
+	_state_dirty = true
+	save_now()
+	return true
+
+
+## True se il giocatore è nella zona della stazione (livello 0, vicino alla partenza).
+func in_station_zone() -> bool:
+	return (
+		model.level == 0
+		and player.center().distance_to(model.station_position()) <= STATION_RADIUS_PX
+	)
+
+
+## Spedizione: si apre lasciando la stazione e si chiude rientrando (o morendo).
+func _update_expedition() -> void:
+	# Nei mondi precedenti alla gen 5 non c'è il banco della stazione: la scorta sarebbe inutile.
+	if not WorldParams.uses_objects(model.gen_version):
+		return
+	var inside: bool = in_station_zone()
+	if inside == _in_station:
+		return
+	_in_station = inside
+	if inside and journal.expedition_active:
+		_complete_return()
+	elif not inside and not journal.expedition_active:
+		journal.expedition_active = true
+		_state_dirty = true
+
+
+## Rientro alla stazione: il minerale entra nella scorta, Salute ed Energia si ripristinano.
+func _complete_return() -> void:
+	var ore: int = ObjectEffects.bank_return(player, journal)
+	audio.play(&"terminal_tick")
+	show_toast(&"ui.toast.return" if ore > 0 else &"ui.toast.return_none", {"n": ore})
+	_state_dirty = true
+	save_now()
+
+
+## Segna come raggiunto il luogo in cui si trova `cell`, se nuovo.
+func _check_places(cell: Vector2i) -> void:
+	var secret: Dictionary = Survey.secret_at(model, cell)
+	if not secret.is_empty() and journal.visit(secret["id"] as int):
+		show_toast(&"ui.toast.secret")
+		_state_dirty = true
+	var place: Dictionary = Survey.place_at(model, cell)
+	if place.is_empty() or not journal.visit(place["id"] as int):
+		return
+	show_toast(&"ui.toast.place", {"name": tr(StringName("poi." + String(place["module_id"])))})
+	_state_dirty = true
 
 
 ## True se il giocatore è abbastanza vicino al pozzo del livello attivo.
@@ -771,6 +960,8 @@ func _commit_shaft_travel() -> bool:
 	_shaft_needs_release = true
 	player.place_at(_free_arrival(model.shaft_cell()))
 	threats.on_level_changed(origin, target, WorldParams.cell_of_point(player.center()))
+	# `on_level_changed` dimentica i rifugi: si reimpostano quelli del nuovo livello.
+	_refresh_lamps()
 	_last_step_pos = player.position
 	chunks.load_around(player.position)
 	_first_frame = true
@@ -848,11 +1039,14 @@ func _on_level_entered() -> void:
 		_shaft_marker.visible = false
 	_markers.sync(backpacks, model.level)
 	_last_reveal_cell = Vector2i(-99999, -99999)
+	journal.note_level(model.level)
+	_refresh_lamps()
 	audio.set_ambience(model.level)
 	var region: RegionDef = model.region_of_level(model.level)
 	if region != null:
 		_ambient.color = region.ambient
 		_prop_lights.set_level_color(region.ambient)
+	_trails.set_level(model.level)
 	_light_timer = 0.0
 
 

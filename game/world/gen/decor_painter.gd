@@ -10,6 +10,12 @@ extends RefCounted
 ## Lavorato (`SERVICE`): telai ogni 6–8 celle lungo le pareti a nord, una lampada ogni ~14,
 ## qualche cassa o barile, cavi e rotaie. Naturale: stalagmiti e pozzanghere. Cristallo:
 ## cristalli fitti. Frattura (zone fragili): puntelli e telai e fuliggine.
+##
+## Con gen_version >= 5 (`WorldParams.uses_objects`) si aggiunge qualche pezzo di scenografia
+## (codici `DECOR_SCENERY_FIRST..LAST`, solo visivi): grappolo grande di cristalli nelle zone a
+## cristallo, colonna di roccia nelle naturali, pila di travi nelle fratture, serbatoio, argano,
+## tubature e pila di travi nelle lavorate. Le probabilità stanno sotto il 5% per cella con parete
+## a nord; le gen 4 non cambiano.
 
 ## Spaziatura dei telai: segmenti di `FRAME_SPAN` celle con un telaio in una delle prime due.
 const FRAME_SPAN: int = 7
@@ -51,6 +57,12 @@ const SALT_PROP: int = 0x2303
 const SALT_CABLE: int = 0x2304
 const SALT_PUDDLE: int = 0x2305
 const SALT_SOOT: int = 0x2306
+const SALT_SCENERY: int = 0x2307
+## Probabilità (per mille) di scenografia (gen >= 5) sulle celle con parete a nord, per tema.
+const SERVICE_SCENERY_PERMILLE: int = 40
+const NATURAL_SCENERY_PERMILLE: int = 25
+const CRYSTAL_SCENERY_PERMILLE: int = 50
+const FRACTURE_SCENERY_PERMILLE: int = 30
 
 
 ## Decorazione di tema della cella aperta `(x, y)`; `north_solid` dice se la cella a nord è
@@ -87,6 +99,29 @@ static func valid_code(code: int, north_solid: bool) -> int:
 	return code if north_solid else ChunkData.DECOR_NONE
 
 
+## Scenografia (gen >= 5) della cella con parete a nord: 0 se nessuna. Il tipo dipende dal tema
+## (codici `ChunkData.DECOR_SCENERY_FIRST + 0..5`: 0 grappolo di cristalli, 1 colonna di roccia,
+## 2 pila di travi, 3 serbatoio, 4 argano, 5 tubature).
+static func _scenery(world_seed: int, x: int, y: int, theme: int) -> int:
+	var roll: int = Rng.hash3(world_seed, x, y, SALT_SCENERY)
+	var pick: int = (roll >> 12) % 4
+	var permille: int = NATURAL_SCENERY_PERMILLE
+	var kind: int = 1
+	match theme:
+		AreaTheme.SERVICE:
+			permille = SERVICE_SCENERY_PERMILLE
+			kind = 2 + pick
+		AreaTheme.CRYSTAL:
+			permille = CRYSTAL_SCENERY_PERMILLE
+			kind = 0
+		AreaTheme.FRACTURE:
+			permille = FRACTURE_SCENERY_PERMILLE
+			kind = 2
+	if roll % 1000 >= permille:
+		return ChunkData.DECOR_NONE
+	return ChunkData.DECOR_SCENERY_FIRST + kind
+
+
 static func _crystal_permille(theme: int) -> int:
 	match theme:
 		AreaTheme.SERVICE:
@@ -115,6 +150,8 @@ static func _wall_prop(layout: WorldLayout, x: int, y: int, theme: int) -> int:
 		_:
 			if roll < NATURAL_STALAGMITE_PERMILLE:
 				code = ChunkData.DECOR_STALAGMITE
+	if code == ChunkData.DECOR_NONE and WorldParams.uses_objects(layout.gen_version):
+		code = _scenery(layout.world_seed, x, y, theme)
 	return code
 
 

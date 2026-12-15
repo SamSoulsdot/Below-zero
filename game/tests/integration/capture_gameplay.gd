@@ -48,6 +48,7 @@ func _run() -> void:
 	await _m2_death_and_backpack()
 	await _m2_horror_and_low_energy()
 	await _levels()
+	await _c4_station_and_objects()
 	print("SCENARIO %s" % ("OK" if _failures == 0 else "FALLITO (%d)" % _failures))
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -332,6 +333,80 @@ func _map_view() -> void:
 	view.close()
 	await _frames(4)
 	_check(_world.process_mode != Node.PROCESS_MODE_DISABLED, "mondo ripreso alla chiusura")
+
+
+## Ciclo 4: terminale e pannello della stazione, oggetti usati, rifugio, nascondiglio.
+func _c4_station_and_objects() -> void:
+	var model: WorldModel = _world.model
+	if model.level != 0:
+		_world._switch_level(0)
+	var terminal: Vector2i = model.layout_of(0).terminal_cell()
+	_check(terminal != WorldLayout.NO_SHAFT, "la stazione ha un terminale")
+	_teleport(terminal + Vector2i(0, 1), Vector2.UP)
+	await _frames(30)
+	_shot("27_station_terminal")
+	_world.player.stats.health = PlayerStats.MAX_HEALTH
+	_world._use_object(terminal)
+	await _frames(6)
+	var panel: StationPanel = _main.station_panel
+	_check(panel.is_open(), "il terminale apre il pannello della stazione")
+	_shot("28_station_panel")
+	panel.close()
+	await _frames(4)
+	for entry: Array in [
+		[ChunkData.DECOR_SUPPLY_CRATE, "29_supply_crate"],
+		[ChunkData.DECOR_AID_LOCKER, "30_aid_locker"],
+		[ChunkData.DECOR_CELL_RACK, "31_cell_rack"],
+		[ChunkData.DECOR_SERVICE_LAMP, "32_service_lamp"],
+	]:
+		await _use_first_object(entry[0] as int, entry[1] as String)
+	await _secret_pocket()
+
+
+## Prima copia esistente dell'oggetto `code` (sui due livelli): prima e dopo l'uso.
+func _use_first_object(code: int, label: String) -> void:
+	var model: WorldModel = _world.model
+	for level: int in model.level_count():
+		var layout: WorldLayout = model.layout_of(level)
+		if model.level != level:
+			_world._switch_level(level)
+		for cell: Vector2i in layout.object_cells_of(code):
+			if model.object_at(cell) != code:
+				continue
+			_teleport(cell + Vector2i(0, 1), Vector2.UP)
+			_world.player.stats.health = 40.0
+			_world.player.stats.energy = 200.0
+			await _frames(24)
+			_shot("%s_before" % label)
+			_world._use_object(cell)
+			await _frames(18)
+			_shot("%s_after" % label)
+			_check(model.decor_at(cell) == ChunkData.used_variant(code), "oggetto %d usato" % code)
+			if code == ChunkData.DECOR_SERVICE_LAMP:
+				_check(_world.in_refuge, "accanto alla lampada accesa si è in rifugio")
+			return
+	print("INFO nessun oggetto %d nel mondo del seed di prova" % code)
+
+
+## Nascondiglio: la fine del cunicolo cieco, poi l'interno (raggiunto senza scavare: scatto).
+func _secret_pocket() -> void:
+	var model: WorldModel = _world.model
+	for level: int in model.level_count():
+		var layout: WorldLayout = model.layout_of(level)
+		if layout.secrets.is_empty():
+			continue
+		if model.level != level:
+			_world._switch_level(level)
+		var site: SecretSite = layout.secrets[0]
+		_teleport(site.tunnel_end, Vector2.UP)
+		await _frames(30)
+		_shot("33_secret_tunnel_end")
+		_teleport(site.interior_cells[0], Vector2.UP)
+		await _frames(30)
+		_shot("34_secret_pocket")
+		_check(_world.journal.visited_count(Journal.KIND_SECRET) >= 1, "nascondiglio registrato")
+		return
+	_check(false, "nessun nascondiglio nel mondo del seed di prova")
 
 
 func _blocked(player: Player, model: WorldModel) -> bool:

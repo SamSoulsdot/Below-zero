@@ -523,6 +523,7 @@ func _draw() -> void:
 	_draw_level_texture(shown_level, section, 1.0)
 	_draw_links(k)
 	_draw_station(k)
+	_draw_places(k)
 	_draw_backpacks(k)
 	_draw_player(k)
 	_draw_header(k)
@@ -582,6 +583,34 @@ func _draw_station(k: float) -> void:
 	draw_rect(
 		Rect2(at + Vector2(-half * 0.3, half * 0.1), Vector2(half * 0.6, half * 0.9)), COLOR_OUTLINE
 	)
+
+
+## Luoghi raggiunti (rombo) e lampade accese (punto con anello): solo ciò che il giocatore ha
+## fatto, mai ciò che ancora ignora. Se il giocatore non li ha visitati non compaiono.
+func _draw_places(k: float) -> void:
+	if _world_root == null or _world_root.journal == null or shown_level >= model.level_count():
+		return
+	var journal: Journal = _world_root.journal
+	for place: Dictionary in Survey.landmarks(model, shown_level):
+		if not journal.has_visited(place["id"] as int):
+			continue
+		var at: Vector2 = cell_to_screen(place["center"] as Vector2i)
+		var half: float = 12.0 * k
+		draw_colored_polygon(
+			PackedVector2Array(
+				[
+					at + Vector2(0.0, -half),
+					at + Vector2(half, 0.0),
+					at + Vector2(0.0, half),
+					at + Vector2(-half, 0.0),
+				]
+			),
+			COLOR_AMBER
+		)
+	for cell: Vector2i in model.lit_lamp_cells(shown_level):
+		var at: Vector2 = cell_to_screen(cell)
+		draw_circle(at, 7.0 * k, COLOR_AMBER)
+		draw_arc(at, 13.0 * k, 0.0, TAU, 24, COLOR_AMBER, 2.0 * k)
 
 
 func _draw_backpacks(k: float) -> void:

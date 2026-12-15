@@ -10,6 +10,8 @@ extends RefCounted
 var _changes: Dictionary[Vector2i, Dictionary] = {}
 ## chunk → { indice di cella nel chunk → nuovo valore di giacimento }
 var _deposit_changes: Dictionary[Vector2i, Dictionary] = {}
+## chunk → { indice di cella nel chunk → nuovo codice di decorazione } (oggetti usati)
+var _decor_changes: Dictionary[Vector2i, Dictionary] = {}
 var _dirty: bool = false
 
 
@@ -21,6 +23,65 @@ func record(cell: Vector2i, terrain: int) -> void:
 	var chunk_changes: Dictionary = _changes[key]
 	chunk_changes[WorldParams.local_index(cell)] = terrain
 	_dirty = true
+
+
+## Registra il nuovo codice di decorazione della cella (stato «usato» di un oggetto).
+func record_decor(cell: Vector2i, code: int) -> void:
+	var key: Vector2i = WorldParams.chunk_of(cell)
+	if not _decor_changes.has(key):
+		_decor_changes[key] = {}
+	var chunk_changes: Dictionary = _decor_changes[key]
+	chunk_changes[WorldParams.local_index(cell)] = code
+	_dirty = true
+
+
+## Codici di decorazione modificati del chunk: { indice → codice }.
+func decor_changes_for(key: Vector2i) -> Dictionary:
+	if _decor_changes.has(key):
+		return _decor_changes[key]
+	return {}
+
+
+## Chiavi dei chunk con oggetti il cui stato è cambiato.
+func decor_chunks() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for key: Vector2i in _decor_changes:
+		out.append(key)
+	return out
+
+
+## Numero di oggetti il cui stato è cambiato.
+func decor_count() -> int:
+	var total: int = 0
+	for key: Vector2i in _decor_changes:
+		total += _decor_changes[key].size()
+	return total
+
+
+## Forma canonica delle decorazioni modificate: quartine come `to_packed`.
+func decor_to_packed() -> PackedInt32Array:
+	return _pack(_decor_changes)
+
+
+## Carica le decorazioni da `decor_to_packed()`. False se i dati sono incoerenti (nulla cambia).
+func load_decor(data: PackedInt32Array) -> bool:
+	if data.size() % 4 != 0:
+		return false
+	var cells: int = WorldParams.CHUNK_SIZE * WorldParams.CHUNK_SIZE
+	var loaded: Dictionary[Vector2i, Dictionary] = {}
+	for i: int in range(0, data.size(), 4):
+		var key: Vector2i = Vector2i(data[i], data[i + 1])
+		var index: int = data[i + 2]
+		var code: int = data[i + 3]
+		if index < 0 or index >= cells or not WorldParams.chunk_in_section(key):
+			return false
+		if not ChunkData.is_used_object(code):
+			return false
+		if not loaded.has(key):
+			loaded[key] = {}
+		loaded[key][index] = code
+	_decor_changes = loaded
+	return true
 
 
 ## Registra il nuovo valore del giacimento della cella (colpi rimasti o esaurito).

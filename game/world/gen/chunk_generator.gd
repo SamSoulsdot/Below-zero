@@ -7,9 +7,10 @@ extends RefCounted
 ## Il terreno si calcola su una cornice di 1 cella attorno al chunk, così le
 ## decorazioni non dipendono dai chunk vicini.
 ##
-## Con un layout di gen_version 4 i moduli ambientali (`ModuleStamper`) si applicano sulla
-## stessa finestra PRIMA di gallerie e pozzo, che quindi restano sempre aperti, e le
-## decorazioni seguono tema e moduli (`DecorPainter`). Per le versioni 2 e 3 nulla cambia.
+## Con un layout di gen_version 4 (e 5: più oggetti interagibili e nascondigli) i moduli
+## ambientali (`ModuleStamper`) si applicano sulla stessa finestra PRIMA di gallerie e pozzo,
+## che quindi restano sempre aperti, e le decorazioni seguono tema e moduli (`DecorPainter`).
+## Per le versioni 2 e 3 nulla cambia.
 
 const HALO: int = 1
 const CAVE_THRESHOLD: int = 143
@@ -54,13 +55,15 @@ static func generate(layout: WorldLayout, key: Vector2i, with_decor: bool = true
 	var origin: Vector2i = key * size
 	var side: int = size + 2 * HALO
 	var stamps: Array[PackedByteArray] = []
-	if layout.has_identity() and not layout.modules.is_empty():
+	if layout.has_identity() and not (layout.modules.is_empty() and layout.secrets.is_empty()):
 		stamps = ModuleStamper.stamp_window(layout, origin, side, HALO)
 	var overlay: PackedByteArray = PackedByteArray() if stamps.is_empty() else stamps[0]
 	var halo: PackedByteArray = _base_halo(layout, origin, side, overlay)
 	_carve_corridors(layout, halo, origin, side)
 	if layout.has_shaft():
 		_carve_shaft(layout, halo, origin, side)
+	if layout.has_objects() and not stamps.is_empty():
+		_restore_object_backing(layout, halo, origin, side, overlay, stamps[1])
 	for y: int in size:
 		for x: int in size:
 			data.terrain[y * size + x] = halo[(y + HALO) * side + (x + HALO)]
@@ -105,6 +108,47 @@ static func _decorate_identity(
 			else:
 				code = DecorPainter.decor_at(layout, origin.x + x, origin.y + y, north_solid)
 			data.decor[y * size + x] = code
+
+
+## Gen_version >= 5: una galleria che passa accanto a un modulo può aprire la parete di roccia
+## dietro un oggetto interagibile (che così non avrebbe più la parete a nord). Dopo lo scavo di
+## gallerie e pozzo si ripristina la sola cella di roccia a nord di ogni oggetto, se il modulo
+## la prevede (mai nella camera di partenza né nel disco del pozzo): una cella di roccia non può
+## chiudere una galleria (larghezza >= 5) e il validatore controlla comunque la raggiungibilità.
+static func _restore_object_backing(
+	layout: WorldLayout,
+	halo: PackedByteArray,
+	origin: Vector2i,
+	side: int,
+	overlay: PackedByteArray,
+	module_decor: PackedByteArray
+) -> void:
+	var x0: int = origin.x - HALO
+	var y0: int = origin.y - HALO
+	for row: int in range(1, side):
+		for col: int in side:
+			var index: int = row * side + col
+			if halo[index] != Terrain.OPEN or not ChunkData.is_object(module_decor[index]):
+				continue
+			var north: int = index - side
+			if halo[north] != Terrain.OPEN:
+				continue
+			if overlay[north] & ModuleStamper.OP_MASK != ModuleDef.OP_ROCK:
+				continue
+			var wx: int = x0 + col
+			var wy: int = y0 + row - 1
+			if _in_start_chamber(layout, wx, wy) or _in_shaft_disc(layout, wx, wy):
+				continue
+			halo[north] = rock_class_at(layout, wx, wy)
+
+
+static func _in_shaft_disc(layout: WorldLayout, x: int, y: int) -> bool:
+	if not layout.has_shaft():
+		return false
+	var dx: int = x - layout.shaft_cell.x
+	var dy: int = y - layout.shaft_cell.y
+	var r: int = WorldLayout.SHAFT_OPEN_RADIUS
+	return dx * dx + dy * dy <= r * r
 
 
 ## Giacimenti di materiale (B-07, provvisorio): ogni regione di `DEPOSIT_REGION` celle può
@@ -214,6 +258,13 @@ static func _in_start_chamber(layout: WorldLayout, x: int, y: int) -> bool:
 	var dy: int = y - layout.waypoints[0].y
 	var radius: int = layout.chamber_radius[0]
 	return dx * dx + dy * dy <= radius * radius
+
+
+## Roccia (`Terrain.ROCK_H1..H4`) che il rumore assegna alla cella `(x, y)` quando la cella è
+## roccia: stessa formula di `_base_halo`, usata per scegliere dove scavare i nascondigli.
+static func rock_class_at(layout: WorldLayout, x: int, y: int) -> int:
+	var hard: int = ValueNoise.sample(layout.world_seed + SALT_HARDNESS, x, y, HARDNESS_SCALE)
+	return _rock_for_score((hard * 3 + y * 255 / WorldParams.SECTION_CELLS.y) / 4)
 
 
 static func _rock_for_score(score: int) -> int:

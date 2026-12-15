@@ -2,10 +2,11 @@ extends TestCase
 ## Moduli ambientali autoriali e generazione gen_version 4 (Ciclo 3): libreria, assegnazione,
 ## applicazione alla geometria reale, regole delle decorazioni, indipendenza dall'ordine,
 ## validatore e hash golden. Il codice gen 2 e gen 3 resta coperto da `test_generation` e
-## `test_world_levels` (hash invariati).
+## `test_world_levels` (hash invariati). Qui la gen 4 si usa SEMPRE in modo esplicito
+## (`MODULES_GEN_VERSION`): la 5 (oggetti, nascondigli) ha i suoi test in `test_secrets`.
 
 const SEED: int = 20261213
-const GEN: int = WorldParams.GEN_VERSION
+const GEN: int = WorldParams.MODULES_GEN_VERSION
 const ASSIGN_SEED_COUNT: int = 60
 const VALIDATION_SEED_COUNT: int = 60
 const DECOR_SEEDS: Array[int] = [SEED, 1, 2, 99, 4000000000]

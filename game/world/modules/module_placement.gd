@@ -41,3 +41,17 @@ func is_clipped() -> bool:
 ## Cella centrale (la cella del nodo).
 func center_cell() -> Vector2i:
 	return origin + def.center()
+
+
+## Oggetti interagibili del modulo in coordinate della sezione, come terne `(x, y, codice)`
+## (tiene conto della specchiatura e dell'ingombro ritagliato `area`). Sono le posizioni
+## PREVISTE dal modulo: il terreno reale può scartarne uno se una galleria apre la roccia a
+## nord (vedi `WorldModel.object_at`).
+func object_cells() -> Array[Vector3i]:
+	var result: Array[Vector3i] = []
+	for local: Vector3i in def.objects():
+		var lx: int = def.size.x - 1 - local.x if mirrored else local.x
+		var cell: Vector2i = Vector2i(origin.x + lx, origin.y + local.y)
+		if area.has_point(cell):
+			result.append(Vector3i(cell.x, cell.y, local.z))
+	return result

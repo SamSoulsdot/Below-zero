@@ -12,12 +12,20 @@ extends RefCounted
 ## cella aperta (`P` palo, `F` telaio, `L` lampada, `C` cassa, `B` barile, `T` carrello,
 ## `S` stalagmite, `K` rastrelliera, `1` `2` `3` cristalli) · decalcomanie sul pavimento
 ## (`-` rotaia H, `|` rotaia V, `=` assi, `o` pozzanghera, `~` cavo, `x` fuliggine).
+##
+## Solo gen_version >= 5 (`OBJECT_GLYPHS`, compilati con `objects_allowed`): oggetti
+## interagibili `Q` cassa di rifornimenti, `E` colonnina di carica, `M` armadietto di
+## soccorso, `Y` lampada di servizio, `R` reperto, `N` terminale; scenografia `G` grappolo
+## di cristalli, `H` colonna di roccia, `W` pila di travi, `V` serbatoio, `A` argano,
+## `D` tubature. Come ogni oggetto di scena stanno su una cella con parete SOLIDA a nord.
 
 ## Ruoli di assegnazione.
 const ROLE_MINOR: int = 0
 const ROLE_LANDMARK: int = 1
 const ROLE_STATION: int = 2
 const ROLE_SHAFT: int = 3
+## Tasca di roccia chiusa (nascondiglio, gen_version >= 5): vedi `SecretPlanner`.
+const ROLE_SECRET: int = 4
 ## Tipo di luce distintiva (dei soli landmark).
 const LIGHT_NONE: StringName = &""
 const LIGHT_AMBER: StringName = &"amber"
@@ -52,6 +60,21 @@ const DECOR_GLYPHS: Dictionary[String, int] = {
 	"~": ChunkData.DECOR_CABLE_H,
 	"x": ChunkData.DECOR_SOOT,
 }
+## Solo gen_version >= 5: glifo → codice di oggetto interagibile o di scenografia.
+const OBJECT_GLYPHS: Dictionary[String, int] = {
+	"Q": ChunkData.DECOR_SUPPLY_CRATE,
+	"E": ChunkData.DECOR_CELL_RACK,
+	"M": ChunkData.DECOR_AID_LOCKER,
+	"Y": ChunkData.DECOR_SERVICE_LAMP,
+	"R": ChunkData.DECOR_FIND,
+	"N": ChunkData.DECOR_TERMINAL,
+	"G": ChunkData.DECOR_SCENERY_FIRST,
+	"H": ChunkData.DECOR_SCENERY_FIRST + 1,
+	"W": ChunkData.DECOR_SCENERY_FIRST + 2,
+	"V": ChunkData.DECOR_SCENERY_FIRST + 3,
+	"A": ChunkData.DECOR_SCENERY_FIRST + 4,
+	"D": ChunkData.DECOR_SCENERY_FIRST + 5,
+}
 
 var id: StringName = &""
 var role: int = ROLE_MINOR
@@ -68,14 +91,17 @@ var decor: PackedByteArray = PackedByteArray()
 
 
 ## Compila una mappa ASCII. Restituisce `null` (con errore) se la forma non è valida:
-## righe di lunghezza diversa, dimensioni pari o oltre `MAX_SIZE`, glifi sconosciuti.
+## righe di lunghezza diversa, dimensioni pari o oltre `MAX_SIZE`, glifi sconosciuti. I glifi
+## di `OBJECT_GLYPHS` valgono solo con `objects_allowed` (gen >= 5): altrimenti la cella resta
+## aperta e vuota (la compilazione per gen 4 non può mai produrre oggetti).
 static func compile(
 	module_id: StringName,
 	module_role: int,
 	module_theme: int,
 	module_light: StringName,
 	mirror_forbidden: bool,
-	rows: Array[String]
+	rows: Array[String],
+	objects_allowed: bool = false
 ) -> ModuleDef:
 	var height: int = rows.size()
 	var width: int = rows[0].length() if height > 0 else 0
@@ -98,7 +124,7 @@ static func compile(
 			push_error("ModuleDef %s: la riga %d ha lunghezza diversa" % [module_id, y])
 			return null
 		for x: int in width:
-			if not def._set_glyph(y * width + x, rows[y][x]):
+			if not def._set_glyph(y * width + x, rows[y][x], objects_allowed):
 				push_error("ModuleDef %s: glifo '%s' sconosciuto" % [module_id, rows[y][x]])
 				return null
 	return def
@@ -121,6 +147,39 @@ func decor_at(x: int, y: int, mirrored: bool) -> int:
 	return decor[y * size.x + lx]
 
 
+## Modulo vuoto (tutto invariato) di dimensioni qualsiasi: serve a comporre a codice i moduli
+## dei nascondigli (`SecretPlanner`); si riempie con `set_cell`. Nessun vincolo di forma.
+static func blank(
+	module_id: StringName, module_role: int, module_theme: int, dims: Vector2i
+) -> ModuleDef:
+	var def: ModuleDef = ModuleDef.new()
+	def.id = module_id
+	def.role = module_role
+	def.theme = module_theme
+	def.no_mirror = true
+	def.size = dims
+	def.ops.resize(dims.x * dims.y)
+	def.decor.resize(dims.x * dims.y)
+	return def
+
+
+## Imposta operazione e decorazione della cella locale `(x, y)` (non specchiata).
+func set_cell(x: int, y: int, op: int, code: int = ChunkData.DECOR_NONE) -> void:
+	ops[y * size.x + x] = op
+	decor[y * size.x + x] = code
+
+
+## Oggetti interagibili del modulo (codici `DECOR_OBJECT_FIRST..LAST`) come terne locali
+## `(x, y, codice)`, non specchiate, riga per riga.
+func objects() -> Array[Vector3i]:
+	var result: Array[Vector3i] = []
+	for index: int in decor.size():
+		var code: int = decor[index]
+		if ChunkData.is_object(code):
+			result.append(Vector3i(index % size.x, index / size.x, code))
+	return result
+
+
 ## Numero di celle con la decorazione `code` (per i test).
 func count_decor(code: int) -> int:
 	var total: int = 0
@@ -130,7 +189,7 @@ func count_decor(code: int) -> int:
 	return total
 
 
-func _set_glyph(index: int, glyph: String) -> bool:
+func _set_glyph(index: int, glyph: String, objects_allowed: bool) -> bool:
 	if glyph == GLYPH_KEEP:
 		return true
 	if glyph == GLYPH_ROCK:
@@ -141,5 +200,9 @@ func _set_glyph(index: int, glyph: String) -> bool:
 		return true
 	if DECOR_GLYPHS.has(glyph):
 		decor[index] = DECOR_GLYPHS[glyph]
+		return true
+	if OBJECT_GLYPHS.has(glyph):
+		if objects_allowed:
+			decor[index] = OBJECT_GLYPHS[glyph]
 		return true
 	return false

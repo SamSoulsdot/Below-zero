@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 class_name ThreatManager
 extends Node2D
 ## Minaccia multilivello: una creatura per livello, simulata solo sul livello attivo, che può
@@ -17,9 +18,13 @@ extends Node2D
 ##
 ## Formato di `save_state()` (versione 2):
 ## `{v, trips, actors: [{home, level, lair, cooldown, state}], pending: {actor, origin, target,
-## delay, elapsed}}`. Le creature su un livello non attivo si salvano senza `state` e
-## ripartono dormienti nella tana. Il vecchio formato (`{v: 1, pos, brain}` di una sola
+## delay, elapsed}, glimpse: {count, wait}}`. Le creature su un livello non attivo si salvano
+## senza `state` e ripartono dormienti nella tana. `glimpse` è opzionale (assente nei
+## salvataggi precedenti al ciclo 4). Il vecchio formato (`{v: 1, pos, brain}` di una sola
 ## creatura) si legge come creatura del livello 0.
+##
+## Ciclo 4: rifugi (`set_refuges`), minaccia percepita (`menace`), tracce (`trail_point`),
+## apparizione rara (`glimpse_started`) e al più una ricostruzione di mappa per fotogramma.
 
 ## Colpo subito dal giocatore (da una qualunque creatura attiva).
 signal hit_player(damage: int)
@@ -28,11 +33,32 @@ signal event_raised(event: StringName, level: int)
 ## Suono direzionale da riprodurre alla posizione indicata (`shaft_scrape`, `creature_scrape`,
 ## `creature_breath`).
 signal cue_requested(cue: StringName, world_pos: Vector2, level: int)
+## Passaggio di una creatura: posizione (px) e direzione di marcia, ogni `trail_step_px` px.
+## Alimenta `TrailMarks`; solo per le creature del livello attivo.
+signal trail_point(world_pos: Vector2, direction: Vector2, level: int)
+## Apparizione rara non violenta: la creatura compare per `glimpse_duration` s a `world_pos`
+## (ai margini della luce, a >= 8 celle) e si ritira. Nessun danno, nessuna ricerca.
+signal glimpse_started(world_pos: Vector2)
+## L'apparizione è finita (la creatura è tornata nella tana).
+signal glimpse_ended
 
 const SAVE_VERSION: int = 2
+## Raggio (celle) di un rifugio (lampada di servizio accesa). Dentro il giocatore è al sicuro:
+## nessun colpo, le creature perdono interesse in ~2 s.
+const REFUGE_RADIUS_CELLS: float = 5.0
+## Oltre il raggio la creatura resta a questo margine (celle): mai a portata di attacco di chi
+## sta sul bordo del rifugio.
+const REFUGE_KEEP_OUT_MARGIN_CELLS: float = 1.5
+## Ricostruzioni di mappa di distanze consentite per fotogramma (una BFS 64x64 costa ~2,7 ms).
+const MAX_MAP_REBUILDS_PER_FRAME: int = 1
+## Una traccia dista al più questo multiplo del passo dall'ultima: oltre è un salto (arrivo).
+const TRAIL_JUMP_FACTOR: float = 4.0
 const CUE_SHAFT_SCRAPE: StringName = &"shaft_scrape"
 const SALT_PROWL: int = 0x50524F
 const SALT_FOLLOW: int = 0x464F4C
+## Quota finale dell'apparizione in cui la creatura arretra.
+const GLIMPSE_RETREAT_SHARE: float = 0.4
+const CELL_PX: float = 16.0
 const NO_ACTOR: int = -1
 ## Margine (s) sul ritardo di un seguace salvato: dopo un caricamento restano sempre >= 2 s
 ## di preavviso prima dell'arrivo.
@@ -60,6 +86,18 @@ var _pending_delay: float = 0.0
 var _pending_elapsed: float = 0.0
 var _pending_cue: float = 0.0
 var _pending_hold: float = 0.0
+var _refuge_centers: PackedVector2Array = PackedVector2Array()
+var _player_refuge: bool = false
+var _menace: float = 0.0
+var _last_rebuilds: int = 0
+var _first_actor: int = 0
+var _trail_last: PackedVector2Array = PackedVector2Array()
+var _trail_has: PackedByteArray = PackedByteArray()
+var _glimpse_actor: int = NO_ACTOR
+var _glimpse_elapsed: float = 0.0
+var _glimpse_away: Vector2 = Vector2.ZERO
+var _glimpse_wait: float = 0.0
+var _glimpse_count: int = 0
 
 
 ## Rango di pericolo di uno stato: DORMANT 0, RETREAT 1, SEARCH 2, PROWL 3, ALERT 4, CHASE 5,
@@ -80,10 +118,14 @@ func setup(world_model: WorldModel) -> void:
 	_alt_lairs.clear()
 	_cooldowns.clear()
 	_frozen_at.clear()
+	_trail_last.clear()
+	_trail_has.clear()
 	model = world_model
 	_clock = 0.0
 	_trips = 0
 	_clear_pending()
+	_forget_refuges()
+	_reset_horror()
 	for z: int in model.level_count():
 		var layout: WorldLayout = model.layout_of(z)
 		var home: Vector2i = CreatureActor.lair_for_level(layout)
@@ -99,6 +141,8 @@ func setup(world_model: WorldModel) -> void:
 		_actors.append(actor)
 		_cooldowns.append(0.0)
 		_frozen_at.append(0.0)
+		_trail_last.append(Vector2.ZERO)
+		_trail_has.append(0)
 	_update_visibility()
 
 
@@ -126,6 +170,8 @@ func actors_on_level(z: int) -> Array[CreatureActor]:
 
 ## Avanza il tempo astratto (cooldown, seguace in arrivo) e simula le creature del livello
 ## attivo. `noise` 0..1, `lamp_factor` dall'Energia, `facing` verso cui guarda il giocatore.
+## Tra le creature attive si ricostruisce al più `MAX_MAP_REBUILDS_PER_FRAME` mappa per fotogramma
+## (le altre rimandano di un fotogramma, deterministicamente nell'ordine delle creature).
 func advance(
 	delta: float, player_center: Vector2, noise: float, lamp_factor: float, facing: Vector2
 ) -> void:
@@ -133,14 +179,68 @@ func advance(
 		return
 	_clock += delta
 	_last_player = player_center
+	_player_refuge = _near_refuge(player_center)
 	for i: int in _cooldowns.size():
 		_cooldowns[i] = maxf(_cooldowns[i] - delta, 0.0)
 	_tick_pending(delta)
 	var safe: bool = _in_safe_zone(player_center)
+	var rebuilds: int = 0
+	var deferred: int = 0
+	var count: int = _actors.size()
+	for k: int in count:
+		var i: int = (k + _first_actor) % count
+		var actor: CreatureActor = _actors[i]
+		if actor.level != model.level or i == _glimpse_actor:
+			continue
+		actor.safe_zone = safe
+		actor.player_in_refuge = _player_refuge
+		actor.rebuild_allowed = rebuilds < MAX_MAP_REBUILDS_PER_FRAME
+		actor.advance(delta, player_center, noise, lamp_factor, facing)
+		if actor.rebuilt_this_frame:
+			rebuilds += 1
+		if actor.rebuild_deferred and deferred == 0:
+			deferred = i + 1
+	# La creatura rimandata passa per prima nel fotogramma seguente (nessuna è mai trascurata).
+	_first_actor = deferred - 1 if deferred > 0 else 0
+	_last_rebuilds = rebuilds
+	_tick_glimpse(delta, player_center, facing, safe)
+	_emit_trails()
+	_update_menace(delta)
+
+
+## Ricostruzioni di mappa eseguite dalle creature nell'ultimo `advance` (0 o 1 per costruzione).
+func map_rebuilds_last_frame() -> int:
+	return _last_rebuilds
+
+
+## Imposta i rifugi del livello attivo: celle delle lampade di servizio ACCESE. Va richiamata a
+## ogni cambio (lampada accesa, cambio di livello). Le creature attive già dentro un nuovo raggio
+## si ritirano a piedi.
+func set_refuges(cells: Array[Vector2i]) -> void:
+	_refuge_centers = PackedVector2Array()
+	for cell: Vector2i in cells:
+		_refuge_centers.append(WorldParams.cell_center(cell))
+	var keep_out: float = (REFUGE_RADIUS_CELLS + REFUGE_KEEP_OUT_MARGIN_CELLS) * CELL_PX
 	for actor: CreatureActor in _actors:
-		if actor.level == model.level:
-			actor.safe_zone = safe
-			actor.advance(delta, player_center, noise, lamp_factor, facing)
+		actor.set_refuges(_refuge_centers, keep_out)
+	_player_refuge = _near_refuge(_last_player)
+
+
+## Vero se il giocatore (all'ultimo `advance`) è dentro il raggio di un rifugio.
+func player_in_refuge() -> bool:
+	return _player_refuge
+
+
+## Minaccia percepita 0..1 del livello attivo: massimo, tra le creature attive, di una funzione
+## liscia di distanza, stato, linea di vista e rifugio (`ThreatMenace`), con salita e discesa
+## graduali. 0 senza creature attive (e subito dopo morte, cambio livello, caricamento).
+func menace() -> float:
+	return _menace
+
+
+## Vero durante un'apparizione rara.
+func glimpse_active() -> bool:
+	return _glimpse_actor != NO_ACTOR
 
 
 ## Da chiamare dopo `model.set_level(new_level)` quando il giocatore usa il pozzo.
@@ -152,7 +252,11 @@ func on_level_changed(old_level: int, new_level: int, player_cell: Vector2i) -> 
 	if model == null or old_level == new_level:
 		return
 	_trips += 1
+	_end_glimpse()
+	_menace = 0.0
+	_forget_refuges()
 	for i: int in _actors.size():
+		_trail_has[i] = 0
 		if _actors[i].level == old_level:
 			_frozen_at[i] = _clock
 	if _pending_actor != NO_ACTOR and _pending_target != new_level:
@@ -170,11 +274,13 @@ func on_level_changed(old_level: int, new_level: int, player_cell: Vector2i) -> 
 func reset() -> void:
 	_clear_pending()
 	_trips = 0
+	_reset_horror()
 	for i: int in _actors.size():
 		_actors[i].rehome(i, _home_lairs[i])
 		_actors[i].safe_zone = false
 		_cooldowns[i] = 0.0
 		_frozen_at[i] = _clock
+		_trail_has[i] = 0
 	_update_visibility()
 
 
@@ -245,7 +351,10 @@ func save_state() -> Dictionary:
 			"cooldown": clampf(_cooldowns[i], 0.0, CreatureBrain.MAX_SAVED_TIMER),
 			"state": {},
 		}
-		if model != null and actor.level == model.level:
+		# Durante un'apparizione la creatura si salva come dormiente nella tana (non nel punto
+		# in cui compare).
+		var shown: bool = i == _glimpse_actor
+		if model != null and actor.level == model.level and not shown:
 			entry["state"] = actor.save_state()
 		entries.append(entry)
 	var pending: Dictionary = {}
@@ -257,7 +366,17 @@ func save_state() -> Dictionary:
 			"delay": _pending_delay,
 			"elapsed": _pending_elapsed,
 		}
-	return {"v": SAVE_VERSION, "trips": _trips, "actors": entries, "pending": pending}
+	var glimpse: Dictionary = {
+		"count": clampi(_glimpse_count, 0, CreatureBrain.MAX_SAVED_COUNT),
+		"wait": clampf(_glimpse_wait, 0.0, CreatureBrain.MAX_SAVED_TIMER),
+	}
+	return {
+		"v": SAVE_VERSION,
+		"trips": _trips,
+		"actors": entries,
+		"pending": pending,
+		"glimpse": glimpse,
+	}
 
 
 ## Ripristina lo stato (dopo `setup()` e con le celle scavate già nel modello). Accetta anche il
@@ -291,6 +410,9 @@ func _restore_current(data: Dictionary) -> bool:
 		return false
 	var entries: Array = data["actors"]
 	_clear_pending()
+	_reset_horror()
+	_glimpse_count = plan["glimpse_count"]
+	_glimpse_wait = plan["glimpse_wait"]
 	_trips = plan["trips"]
 	for i: int in _actors.size():
 		var entry: Dictionary = entries[i]
@@ -334,13 +456,34 @@ func _parse_save(data: Dictionary) -> Dictionary:
 		levels.append(parsed["level"])
 		lairs.append(parsed["lair"])
 		cooldowns.append(parsed["cooldown"])
+	var glimpse: Dictionary = _parse_glimpse(data.get("glimpse"))
+	if glimpse.is_empty():
+		return {}
 	return {
 		"trips": mini(int(trips), CreatureBrain.MAX_SAVED_COUNT),
 		"levels": levels,
 		"lairs": lairs,
 		"cooldowns": cooldowns,
 		"pending": _parse_pending(pending),
+		"glimpse_count": glimpse["count"],
+		"glimpse_wait": glimpse["wait"],
 	}
+
+
+## Campo opzionale `glimpse`: assente (o null) = valori iniziali; presente ma malformato =
+## dizionario vuoto (salvataggio rifiutato).
+func _parse_glimpse(value: Variant) -> Dictionary:
+	var initial: Dictionary = {"count": 0, "wait": 0.0}
+	if value == null:
+		return initial
+	if not (value is Dictionary):
+		return {}
+	var fields: Dictionary = value
+	var count: Variant = CreatureBrain._int_of(fields.get("count"))
+	var wait: Variant = CreatureBrain._timer_of(fields.get("wait"))
+	if count == null or wait == null or int(count) < 0:
+		return {}
+	return {"count": mini(int(count), CreatureBrain.MAX_SAVED_COUNT), "wait": float(wait)}
 
 
 func _parse_entry(entry: Variant, index: int) -> Dictionary:
@@ -418,6 +561,150 @@ func _apply_pending(pending: Dictionary) -> void:
 	_pending_elapsed = elapsed
 	_pending_cue = def.follower_cue_interval_end
 	_pending_hold = 0.0
+
+
+# --- Rifugi, minaccia, tracce, apparizione ------------------------------------------------
+
+
+func _reset_horror() -> void:
+	_glimpse_actor = NO_ACTOR
+	_glimpse_elapsed = 0.0
+	_glimpse_wait = 0.0
+	_glimpse_count = 0
+	_menace = 0.0
+	_player_refuge = false
+
+
+func _forget_refuges() -> void:
+	_refuge_centers = PackedVector2Array()
+	for actor: CreatureActor in _actors:
+		actor.set_refuges(_refuge_centers, 0.0)
+	_player_refuge = false
+
+
+## Vero se `point` è dentro il raggio (inclusivo) di un rifugio.
+func _near_refuge(point: Vector2) -> bool:
+	var limit: float = REFUGE_RADIUS_CELLS * CELL_PX
+	for center: Vector2 in _refuge_centers:
+		if point.distance_to(center) <= limit:
+			return true
+	return false
+
+
+## Vero se `point` è dentro la zona vietata alle creature (raggio + margine).
+func _in_refuge_zone(point: Vector2) -> bool:
+	var limit: float = (REFUGE_RADIUS_CELLS + REFUGE_KEEP_OUT_MARGIN_CELLS) * CELL_PX
+	for center: Vector2 in _refuge_centers:
+		if point.distance_to(center) < limit:
+			return true
+	return false
+
+
+func _update_menace(delta: float) -> void:
+	var target: float = 0.0
+	for actor: CreatureActor in _actors:
+		if actor.level != model.level or actor.state == CreatureBrain.State.DORMANT:
+			continue
+		var distance: float = actor.position.distance_to(_last_player) / CELL_PX
+		var value: float = ThreatMenace.of_creature(
+			def, distance, actor.state, actor.los_player, _player_refuge
+		)
+		target = maxf(target, value)
+	var rate: float = def.menace_rise_rate if target > _menace else def.menace_fall_rate
+	_menace = clampf(move_toward(_menace, target, rate * delta), 0.0, 1.0)
+
+
+## Emette un punto di passaggio ogni `trail_step_px` px di movimento di una creatura attiva.
+func _emit_trails() -> void:
+	for i: int in _actors.size():
+		var actor: CreatureActor = _actors[i]
+		var moving: bool = actor.level == model.level and actor.state != CreatureBrain.State.DORMANT
+		if not moving or i == _glimpse_actor:
+			_trail_has[i] = 0
+			continue
+		if _trail_has[i] == 0:
+			_trail_last[i] = actor.position
+			_trail_has[i] = 1
+			continue
+		var moved: float = actor.position.distance_to(_trail_last[i])
+		if moved < def.trail_step_px:
+			continue
+		if moved <= def.trail_step_px * TRAIL_JUMP_FACTOR:
+			var direction: Vector2 = (actor.position - _trail_last[i]) / moved
+			trail_point.emit(actor.position, direction, model.level)
+		_trail_last[i] = actor.position
+
+
+## Apparizione rara: con la creatura del livello a riposo, il giocatore fuori da base e rifugio e
+## nessun seguace in arrivo, il tempo si accumula; scaduta l'attesa deterministica la creatura
+## compare ai margini della luce per `glimpse_duration` s e si ritira. Mai danni.
+func _tick_glimpse(delta: float, player_center: Vector2, facing: Vector2, safe_zone: bool) -> void:
+	if _glimpse_actor != NO_ACTOR:
+		_advance_glimpse(delta, safe_zone)
+		return
+	var index: int = _glimpse_candidate()
+	if index == NO_ACTOR or safe_zone or _player_refuge or _pending_actor != NO_ACTOR:
+		return
+	_glimpse_wait += delta
+	var wait: float = GlimpsePlanner.wait_for(def, model.world_seed, model.level, _glimpse_count)
+	if _glimpse_wait < wait:
+		return
+	var keep_out: float = (REFUGE_RADIUS_CELLS + REFUGE_KEEP_OUT_MARGIN_CELLS) * CELL_PX
+	var spot: Vector2 = GlimpsePlanner.find_spot(
+		model,
+		def,
+		model.world_seed,
+		_glimpse_count,
+		player_center,
+		facing,
+		_refuge_centers,
+		keep_out
+	)
+	if spot == GlimpsePlanner.NO_SPOT:
+		_glimpse_wait = wait - def.glimpse_retry
+		return
+	_glimpse_actor = index
+	_glimpse_elapsed = 0.0
+	_glimpse_wait = 0.0
+	_glimpse_count = mini(_glimpse_count + 1, CreatureBrain.MAX_SAVED_COUNT)
+	_glimpse_away = (spot - player_center).normalized()
+	_actors[index].begin_glimpse(spot, player_center)
+	glimpse_started.emit(spot)
+
+
+## Creatura del livello attivo che può apparire: l'unica attiva sul livello, dormiente e senza
+## cooldown. NO_ACTOR se non c'è.
+func _glimpse_candidate() -> int:
+	var found: int = NO_ACTOR
+	for i: int in _actors.size():
+		var actor: CreatureActor = _actors[i]
+		if actor.level != model.level:
+			continue
+		if actor.state != CreatureBrain.State.DORMANT or _cooldowns[i] > 0.0 or found != NO_ACTOR:
+			return NO_ACTOR
+		found = i
+	return found
+
+
+func _advance_glimpse(delta: float, safe_zone: bool) -> void:
+	_glimpse_elapsed += delta
+	var actor: CreatureActor = _actors[_glimpse_actor]
+	var calm_over: bool = safe_zone or _player_refuge or _in_refuge_zone(actor.position)
+	var retreat_from: float = def.glimpse_duration * (1.0 - GLIMPSE_RETREAT_SHARE)
+	if _glimpse_elapsed >= retreat_from:
+		actor.step_glimpse(delta, _glimpse_away)
+	if calm_over or _glimpse_elapsed >= def.glimpse_duration:
+		_end_glimpse()
+
+
+## Fine dell'apparizione: la creatura torna dormiente nella tana (fuori dalla luce).
+func _end_glimpse() -> void:
+	if _glimpse_actor == NO_ACTOR:
+		return
+	var actor: CreatureActor = _actors[_glimpse_actor]
+	_glimpse_actor = NO_ACTOR
+	actor.send_home()
+	glimpse_ended.emit()
 
 
 func _on_actor_hit(damage: int) -> void:
@@ -539,6 +826,8 @@ func _arrival_blocked(delta: float) -> bool:
 	var shaft: Vector2 = WorldParams.cell_center(shaft_cell)
 	var cell_px: float = float(WorldParams.CELL_PX)
 	var blocked: bool = _last_player.distance_to(shaft) <= def.follower_player_clear_cells * cell_px
+	# Non arriva dentro il raggio di un rifugio (attende al più `follower_hold_max`).
+	blocked = blocked or _in_refuge_zone(shaft)
 	for i: int in _actors.size():
 		var other: CreatureActor = _actors[i]
 		var occupying: bool = (
